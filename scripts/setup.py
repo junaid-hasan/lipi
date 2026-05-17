@@ -122,11 +122,7 @@ def setup_models(
     manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False))
     print(f"\nManifest written to {manifest_path}")
 
-    # Write lighton-router.ini
-    from serve import write_router_ini
-    write_router_ini()
-
-    # Write .env if not exists
+    # Write .env if not exists (models auto-download via HF, INI already uses hf-repo)
     env_path = SKILL_ROOT / ".env"
     if not env_path.exists():
         example = SKILL_ROOT / ".env.example"

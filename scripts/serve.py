@@ -216,10 +216,11 @@ def server_status() -> dict:
 # lighton-router.ini generation
 # ---------------------------------------------------------------------------
 
-def write_router_ini(models_dir: str = "models") -> None:
-    """Write ``lighton-router.ini`` with relative model paths."""
-    content = f"""version = 1
+def write_router_ini() -> None:
+    """Write ``lighton-router.ini`` with HF repo refs (auto-download)."""
+    content = """version = 1
 
+; Global defaults shared across all models
 [*]
 c = 4096
 ngl = 99
@@ -230,12 +231,13 @@ cache-ram = 0
 repeat-penalty = 1.15
 repeat-last-n = 128
 
+; LightOnOCR — multimodal vision model (auto-downloads GGUF + mmproj from HF)
 [OCR_BBOX_4_8]
-model = {models_dir}/LightOnOCR-2-1B-bbox-Q4_K_M.gguf
-mmproj = {models_dir}/mmproj-Q8_0.gguf
+hf-repo = junaid-hasan/LightOnOCR-2-1B-bbox-GGUF:Q4_K_M
 
+; Qwen3.5-2B — translation model (auto-downloads from HF)
 [TRANSLATION]
-model = {models_dir}/Qwen3.5-2B-Q4_K_M.gguf
+hf-repo = junaid-hasan/Qwen3.5-2B-Q4_K_M-GGUF:Q4_K_M
 ngl = 99
 c = 4096
 temp = 0.2
@@ -273,7 +275,6 @@ def main() -> None:
     sub.add_parser("restart", help="Stop and restart the daemon.")
 
     p_gen = sub.add_parser("gen-config", help="Write lighton-router.ini.")
-    p_gen.add_argument("--models-dir", default="models")
 
     args = parser.parse_args()
 
@@ -312,7 +313,7 @@ def main() -> None:
             print("Server is ready.")
 
     elif args.command == "gen-config":
-        write_router_ini(args.models_dir)
+        write_router_ini()
 
 
 if __name__ == "__main__":
