@@ -3,8 +3,10 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
+import uuid
 from pathlib import Path
 
 
@@ -36,6 +38,11 @@ def convert_pdf_to_images(
     out_sub = out_root / pdf.stem
     out_sub.mkdir(parents=True, exist_ok=True)
 
+    num_cpus = os.cpu_count() or 1
+    if num_cpus > 1 and (lst - fst + 1) > 1:
+        return _render_pages_parallel(
+            pdf, out_sub, fst, lst, dpi=dpi, fmt=fmt, num_workers=num_cpus
+        )
     return _render_pages(pdf, out_sub, fst, lst, dpi=dpi, fmt=fmt)
 
 
@@ -45,6 +52,36 @@ def convert_pdf_to_images(
 
 # pdftoppm uses different extensions than the format flag name.
 _PDFTOPPM_EXT = {"png": "png", "jpeg": "jpg"}
+
+
+def _split_page_range(
+    first_page: int,
+    last_page: int,
+    *,
+    num_workers: int,
+) -> list[tuple[int, int]]:
+    """Split [first_page, last_page] into *num_workers* contiguous chunks.
+
+    Each chunk is a (first, last) inclusive pair. The last chunk may have
+    more pages if the range doesn't divide evenly.
+    """
+    total = last_page - first_page + 1
+    workers = min(num_workers, total)
+    if workers <= 1:
+        return [(first_page, last_page)]
+
+    base = total // workers
+    remainder = total % workers
+
+    chunks: list[tuple[int, int]] = []
+    start = first_page
+    for i in range(workers):
+        size = base + (1 if i < remainder else 0)
+        end = start + size - 1
+        chunks.append((start, end))
+        start = end + 1
+
+    return chunks
 
 
 def _render_pages(
@@ -103,6 +140,84 @@ def _extract_page_number(filename: str) -> int:
     if len(parts) == 2:
         return int(parts[1])
     return 0
+
+
+def _render_pages_parallel(
+    pdf: Path,
+    out_dir: Path,
+    first_page: int,
+    last_page: int,
+    *,
+    dpi: int,
+    fmt: str,
+    num_workers: int,
+    timeout: int = 600,
+) -> list[Path]:
+    """Render a range of pages using parallel pdftoppm subprocesses.
+
+    Splits the page range into *num_workers* chunks and spawns one
+    pdftoppm per chunk with a unique UUID prefix to avoid filename
+    collisions.
+
+    Returns sorted list of output image paths.
+    """
+    ext = _PDFTOPPM_EXT.get(fmt, fmt)
+    chunks = _split_page_range(first_page, last_page, num_workers=num_workers)
+
+    if len(chunks) == 1:
+        # Fallback to sequential for single chunk
+        return _render_pages(pdf, out_dir, first_page, last_page, dpi=dpi, fmt=fmt)
+
+    processes: list[subprocess.Popen] = []
+    chunk_info: list[tuple[int, int, str]] = []  # (first, last, uuid_prefix)
+
+    for chunk_first, chunk_last in chunks:
+        uid = uuid.uuid4().hex[:8]
+        prefix = out_dir / f"_tmp_{uid}"
+        chunk_info.append((chunk_first, chunk_last, uid))
+
+        cmd = [
+            "pdftoppm",
+            f"-{fmt}",
+            "-r", str(dpi),
+            "-f", str(chunk_first),
+            "-l", str(chunk_last),
+            str(pdf),
+            str(prefix),
+        ]
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        processes.append(proc)
+
+    # Wait for all processes and check for errors
+    for proc in processes:
+        try:
+            stdout, stderr = proc.communicate(timeout=timeout)
+            if proc.returncode != 0:
+                raise subprocess.CalledProcessError(
+                    proc.returncode, proc.args,
+                    output=stdout, stderr=stderr,
+                )
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+            raise
+
+    # Collect and sort all output images
+    images: list[Path] = []
+    for chunk_first, chunk_last, uid in chunk_info:
+        prefix = out_dir / f"_tmp_{uid}"
+        tmp_files = sorted(
+            out_dir.glob(f"_tmp_{uid}-*.{ext}"),
+            key=lambda p: _extract_page_number(p.name),
+        )
+        for idx, tmp_file in enumerate(tmp_files):
+            page_num = chunk_first + idx
+            final = out_dir / f"page_{page_num:04d}.{fmt}"
+            tmp_file.rename(final)
+            images.append(final)
+
+    images.sort(key=lambda p: p.name)
+    return images
 
 
 def _get_page_count(pdf_path: Path) -> int:
