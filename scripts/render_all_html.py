@@ -7,6 +7,9 @@ Usage:
 For each input.md, produces:
   - input.node.html   (Node: remark → rehype → katex → styled HTML)
   - input.pandoc.html (Pandoc: if pandoc is in PATH)
+
+Note: The Node renderer (render_html.js) processes each page body
+independently so an unclosed $ on page N cannot poison pages N+1.
 """
 
 from __future__ import annotations
@@ -45,7 +48,6 @@ def _preprocess_markdown(md: str) -> str:
 
 def _node_render(input_md: Path, output_html: Path, dark: bool = False) -> None:
     """Run scripts/render_html.js with the pre-processed markdown."""
-    # Write pre-processed markdown to temp file
     raw = input_md.read_text(encoding="utf-8")
     processed = _preprocess_markdown(raw)
     tmp_md = input_md.with_suffix(".pre.md")
@@ -107,7 +109,7 @@ def render_all(md_files: list[str], dark: bool = False) -> dict[str, list[Path]]
             print(f"  ⚠ {md_path} not found — skipping")
             continue
 
-        stem = md_path.stem  # e.g. "abks.ocr" or "gallileo_la.translated"
+        stem = md_path.stem
         outputs: list[Path] = []
 
         # Node

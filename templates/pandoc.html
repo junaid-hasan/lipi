@@ -20,6 +20,11 @@ document.addEventListener("DOMContentLoaded", function() {
     // without \( \) delimiters. Render those spans directly.
     document.querySelectorAll(".math").forEach(function(el) {
         var display = el.classList.contains("display") || el.classList.contains("math-display");
+        if (typeof katex === 'undefined') {
+            el.style.color = '#888';
+            el.title = 'KaTeX CDN failed to load (offline?). Use the Node HTML path instead.';
+            return;
+        }
         try {
             katex.render(el.textContent, el, { throwOnError: false, displayMode: display });
         } catch(e) {
