@@ -28,7 +28,7 @@ def test_pipeline_produces_output_structure(tmp_path: Path) -> None:
     # Mock OCR: return dummy markdown with a bbox
     def _mock_ocr(image_path: str, **kwargs) -> str:
         page_name = Path(image_path).name
-        return f"## {page_name}\n\nTest content ![image](image_1.png)100,100,500,500\n"
+        return f"Test content ![image](image_1.png)100,100,500,500\n"
 
     result = run_ocr_pipeline(
         str(pdf),
@@ -66,7 +66,7 @@ def test_pipeline_page_range(tmp_path: Path) -> None:
 
     def _mock_ocr(image_path: str, **kwargs) -> str:
         ocr_calls.append(Path(image_path).name)
-        return f"## {Path(image_path).name}\n\nDummy\n"
+        return "Dummy\n"
 
     run_ocr_pipeline(
         str(pdf),
@@ -95,7 +95,7 @@ def test_pipeline_generates_html_stubs(tmp_path: Path) -> None:
     out_dir = tmp_path / "output"
 
     def _mock_ocr(image_path: str, **kwargs) -> str:
-        return f"## {Path(image_path).name}\n\nContent\n"
+        return "Content\n"
 
     run_ocr_pipeline(
         str(pdf),
