@@ -32,7 +32,7 @@ def run_translate_pipeline(
     output_dir: str,
     *,
     pages: str | None = None,
-    dpi: int = 200,
+    dpi: int = 150,
     host: str = "http://127.0.0.1:8080",
     max_tokens: int = 2048,
     language: str | None = None,
@@ -249,7 +249,7 @@ def main() -> None:
     parser.add_argument("--pages", help="Page range, e.g. '1-5'.")
     parser.add_argument("--language", help="Force source language (skip detection).")
     parser.add_argument("--max-tokens", type=int, default=2048)
-    parser.add_argument("--dpi", type=int, default=200)
+    parser.add_argument("--dpi", type=int, default=150)
     parser.add_argument("--render-overlay", action="store_true")
     args = parser.parse_args()
 

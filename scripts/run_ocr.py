@@ -25,7 +25,7 @@ def run_ocr_pipeline(
     output_dir: str,
     *,
     pages: str | None = None,
-    dpi: int = 200,
+    dpi: int = 150,
     host: str = "http://127.0.0.1:8080",
     max_tokens: int = 1536,
     render_overlay: bool = False,
@@ -160,7 +160,7 @@ def main() -> None:
     parser.add_argument("--host", default="http://127.0.0.1:8080", help="llama-server base URL.")
     parser.add_argument("--pages", help="Page range, e.g. '1-5' or '3'.")
     parser.add_argument("--max-tokens", type=int, default=1536, help="Max tokens per OCR call.")
-    parser.add_argument("--dpi", type=int, default=200, help="DPI for PDF rendering.")
+    parser.add_argument("--dpi", type=int, default=150, help="DPI for PDF rendering.")
     parser.add_argument("--render-overlay", action="store_true", help="Generate overlay images.")
     args = parser.parse_args()
 
