@@ -24,21 +24,12 @@ DEFAULT_HOST = "http://127.0.0.1:8080"
 DEFAULT_MODEL = "TRANSLATION"
 DEFAULT_MAX_TOKENS = 2048
 
-DEFAULT_PROMPT_FALLBACK = """\
-You are a translator. The source text is in {language}. Translate the following text to English.
-
-Rules:
-- Translate only natural-language text (paragraphs, headings, captions, footnotes).
-- Preserve ALL math notation exactly as-is: $...$ and $$...$$
-- Preserve ALL HTML <table> structures (only translate visible text within cells).
-- Preserve ALL section separators exactly as-written: ---
-- Do NOT modify any structural markup, math expressions, or separators.
-- Output markdown only, no explanations or meta-commentary."""
+DEFAULT_PROMPT_FALLBACK = "You are a professional academic translator specializing in academic and historical texts. Translate the following text from {source} to {target}. Output only the translation, no explanations."
 
 RETRY_PROMPTS_FALLBACK = [
-    DEFAULT_PROMPT_FALLBACK + "\n\nEnsure structural integrity.",
-    DEFAULT_PROMPT_FALLBACK + "\n\nCRITICAL: Do NOT modify any math ($, $$), HTML tags (<table>, <tr>, <td>), or separators (---).",
-    DEFAULT_PROMPT_FALLBACK + "\n\nWARNING: The previous translation corrupted document structure. Preserve ALL markup exactly. Only translate natural language words.",
+    "You are a professional academic translator specializing in academic and historical texts. Translate the following text from {source} to {target}. Output only the translation, no explanations. Preserve all LaTeX math, citations, and formatting exactly as they appear.",
+    "You are a professional academic translator specializing in academic and historical texts. Translate the following text from {source} to {target}. Output only the translation, no explanations. Do NOT modify: LaTeX math ($, $$, \\begin{{}}, \\end{{}}), citation markers ([1], [Smith et al., 2024]), inline Latin or Greek phrases that are used as terminology, HTML tags, or separators (---).",
+    "You are a professional academic translator specializing in academic and historical texts. Translate ONLY the natural language words from {source} to {target}. Output only the translation. PRESERVE EXACTLY: all LaTeX expressions, citation markers, HTML tags, separators (---), and Latin or Greek terms used as technical terminology. If unsure whether something is translatable, leave it unchanged.",
 ]
 
 
@@ -254,11 +245,18 @@ def translate_page_body(
         The target language for translation (e.g. ``"Chinese"``).
         Defaults to English.  Injected into the prompt template.
     """
-    # Skip translation for English source text
-    if source_language and source_language.lower() == "english":
+    # Skip translation when source equals target (case-insensitive)
+    src = (source_language or "").strip().lower()
+    tgt = (target_language or "English").strip()
+    if src and src == tgt.lower():
         return source_body
 
-    lang = source_language or "the source"
+    # Skip translation when source is unknown
+    if src == "unknown":
+        return source_body
+
+    source_name = source_language or "the source"
+    target_name = target_language or "English"
 
     segments, bbox_lines = _split_bbox_segments(source_body)
     to_translate = _join_segments_for_translation(segments)
@@ -267,8 +265,8 @@ def translate_page_body(
         return source_body  # nothing to translate, return as-is
 
     for attempt in range(4):  # 1 initial + 3 retries
-        prompt = RETRY_PROMPTS[attempt] if attempt > 0 else DEFAULT_PROMPT
-        prompt = prompt.format(language=lang)
+        prompt = RETRY_PROMPTS[attempt - 1] if attempt > 0 else DEFAULT_PROMPT
+        prompt = prompt.format(source=source_name, target=target_name)
 
         try:
             translated = _stream_chat(

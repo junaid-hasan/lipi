@@ -209,3 +209,178 @@ def test_translate_markdown_passes_language() -> None:
         assert len(captured_languages) == 2
     finally:
         translate.translate_page_body = original
+
+
+# ============================================================================
+# Prompt interpolation with {source} and {target} (issue 030)
+# ============================================================================
+
+def test_prompt_interpolation_source_and_target() -> None:
+    """The translation prompt uses {source} and {target} placeholders."""
+    from translate import translate_page_body
+
+    body = "Bonjour le monde."
+    captured_prompt = []
+
+    def mock_stream(prompt, user_content, *, host, model, max_tokens, on_chunk=None):
+        captured_prompt.append(prompt)
+        return "Hello world."
+
+    import translate
+    original = translate._stream_chat
+    translate._stream_chat = mock_stream
+    try:
+        result = translate_page_body(body, source_language="French", target_language="Chinese")
+        assert result == "Hello world."
+        prompt = captured_prompt[0]
+        # Should contain "French" and "Chinese"
+        assert "French" in prompt
+        assert "Chinese" in prompt
+        # Should use the academic translator format
+        assert "professional academic translator" in prompt.lower()
+        # Should mention both source and target
+        assert "from" in prompt.lower()
+        assert "to" in prompt.lower()
+    finally:
+        translate._stream_chat = original
+
+
+def test_prompt_interpolation_all_four_levels() -> None:
+    """All 4 retry levels use {source} and {target} placeholders correctly."""
+    from translate import translate_page_body, validate_translation
+
+    body = "Texte à traduire."
+    captured_prompts = []
+
+    def mock_stream(prompt, user_content, *, host, model, max_tokens, on_chunk=None):
+        captured_prompts.append(prompt)
+        return "Translated text"  # Return valid enough for validation
+
+    import translate
+    original_stream = translate._stream_chat
+    translate._stream_chat = mock_stream
+
+    # Monkey-patch validation to always fail first 3 times, pass on 4th
+    call_count = [0]
+    def mock_validate(source, result):
+        call_count[0] += 1
+        if call_count[0] < 4:
+            return {"valid": False, "failures": ["mock failure"]}
+        return {"valid": True, "failures": []}
+    original_validate = translate.validate_translation
+    translate.validate_translation = mock_validate
+
+    try:
+        result = translate_page_body(body, source_language="Spanish", target_language="English")
+        assert len(captured_prompts) == 4  # default + 3 retries
+
+        # All prompts should have source and target languages
+        for i, prompt in enumerate(captured_prompts):
+            assert "Spanish" in prompt, f"Prompt {i} missing source language"
+            assert "English" in prompt, f"Prompt {i} missing target language"
+            assert "{source}" not in prompt, f"Prompt {i} has unsubstituted {{source}}"
+            assert "{target}" not in prompt, f"Prompt {i} has unsubstituted {{target}}"
+            assert "{language}" not in prompt, f"Prompt {i} still has old {{language}} placeholder"
+    finally:
+        translate._stream_chat = original_stream
+        translate.validate_translation = original_validate
+        call_count[0] = 0
+
+
+def test_skip_translation_when_source_equals_target() -> None:
+    """When source_language == target_language, return input unchanged."""
+    from translate import translate_page_body
+
+    body = "This text is in English."
+    stream_called = []
+
+    def mock_stream(prompt, user_content, *, host, model, max_tokens, on_chunk=None):
+        stream_called.append(True)
+        return "Should not be called"
+
+    import translate
+    original = translate._stream_chat
+    translate._stream_chat = mock_stream
+    try:
+        result = translate_page_body(body, source_language="English", target_language="English")
+        assert result == body
+        assert len(stream_called) == 0
+        # Also test case-insensitive
+        result2 = translate_page_body(body, source_language="english", target_language="ENGLISH")
+        assert result2 == body
+        assert len(stream_called) == 0
+        # Also test: french == french
+        result3 = translate_page_body("Texte français.", source_language="French", target_language="french")
+        assert result3 == "Texte français."
+        assert len(stream_called) == 0
+    finally:
+        translate._stream_chat = original
+
+
+def test_skip_translation_when_source_unknown() -> None:
+    """When source_language is 'unknown', translation is skipped."""
+    from translate import translate_page_body
+
+    body = "Some text in an unknown language."
+    stream_called = []
+
+    def mock_stream(prompt, user_content, *, host, model, max_tokens, on_chunk=None):
+        stream_called.append(True)
+        return "Should not be called"
+
+    import translate
+    original = translate._stream_chat
+    translate._stream_chat = mock_stream
+    try:
+        result = translate_page_body(body, source_language="unknown", target_language="English")
+        assert result == body
+        assert len(stream_called) == 0
+    finally:
+        translate._stream_chat = original
+
+
+def test_target_language_defaults_to_english() -> None:
+    """When target_language is not set, it defaults to English."""
+    from translate import translate_page_body
+
+    body = "Hola mundo."
+    captured_prompt = []
+
+    def mock_stream(prompt, user_content, *, host, model, max_tokens, on_chunk=None):
+        captured_prompt.append(prompt)
+        return "Hello world."
+
+    import translate
+    original = translate._stream_chat
+    translate._stream_chat = mock_stream
+    try:
+        result = translate_page_body(body, source_language="Spanish")
+        assert "Hello world." in result
+        prompt = captured_prompt[0]
+        assert "Spanish" in prompt
+        assert "English" in prompt  # default target
+    finally:
+        translate._stream_chat = original
+
+
+def test_translate_markdown_passes_target_language() -> None:
+    """translate_markdown passes target_language through to per-page calls."""
+    from translate import translate_markdown
+
+    captured_targets = []
+
+    def mock_translate_page(source_body, *, host, model, max_tokens, on_chunk=None,
+                           source_language=None, target_language=None):
+        captured_targets.append(target_language)
+        return source_body
+
+    import translate
+    original = translate.translate_page_body
+    translate.translate_page_body = mock_translate_page
+    try:
+        md = "## page_0001.png\nSome text.\n\n## page_0002.png\nMore text."
+        result = translate_markdown(md, source_language="french", target_language="Chinese")
+        assert all(t == "Chinese" for t in captured_targets)
+        assert len(captured_targets) == 2
+    finally:
+        translate.translate_page_body = original
