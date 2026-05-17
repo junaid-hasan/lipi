@@ -15,8 +15,8 @@ from validate_translation import validate_translation
 
 
 def _default_ocr(image_path: str, **kwargs) -> str:
-    from ocr import ocr_image
-    return ocr_image(image_path, **kwargs)
+    from ocr import ocr_image_with_retry
+    return ocr_image_with_retry(image_path, **kwargs)
 
 
 def _default_detect_language(sample: str, **kwargs) -> str:

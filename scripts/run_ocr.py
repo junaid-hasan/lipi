@@ -13,9 +13,9 @@ from render_bboxes import process_markdown
 
 
 def _default_ocr(image_path: str, **kwargs) -> str:
-    """Default OCR implementation using ocr.py."""
-    from ocr import ocr_image
-    return ocr_image(image_path, **kwargs)
+    """Default OCR implementation using ocr.py with math retry."""
+    from ocr import ocr_image_with_retry
+    return ocr_image_with_retry(image_path, **kwargs)
 
 
 def run_ocr_pipeline(

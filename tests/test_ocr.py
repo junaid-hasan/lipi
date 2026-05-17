@@ -176,8 +176,6 @@ def test_ocr_images_adds_page_markers(tmp_path: Path) -> None:
     img_a.write_bytes(_minimal_png())
     img_b.write_bytes(_minimal_png())
 
-    # We'll set up the server to return different text for different images.
-    # Simpler: use a single server; both calls will get the same response.
     chunks = [_make_chunk("hello")]
     host, port, server = _start_sse_server(chunks)
 
@@ -226,8 +224,6 @@ def test_cli_host_and_max_tokens_flags(tmp_path: Path) -> None:
     img = tmp_path / "page_0001.png"
     img.write_bytes(_minimal_png())
 
-    # We verify that --host and --max-tokens appear in the request.
-    # This test starts a server that checks the URL path and body size.
     chunks = [_make_chunk("ok")]
     host, port, server = _start_sse_server(chunks)
 
@@ -247,3 +243,101 @@ def test_cli_host_and_max_tokens_flags(tmp_path: Path) -> None:
         assert result.stdout.strip() == "## page_0001.png\n\nok"
     finally:
         server.shutdown()
+
+
+# ============================================================================
+# OCR with math validation / retry
+# ============================================================================
+
+def test_ocr_with_retry_valid_math_no_retries(tmp_path: Path) -> None:
+    """When OCR produces balanced math, no retry occurs."""
+    from ocr import ocr_image_with_retry
+
+    img_path = tmp_path / "page_0001.png"
+    img_path.write_bytes(_minimal_png())
+
+    # Balanced math: 2 $ and 0 $$
+    chunks = [_make_chunk("$x^2 + y^2$")]
+    host, port, server = _start_sse_server(chunks)
+
+    try:
+        result = ocr_image_with_retry(
+            str(img_path),
+            host=f"http://{host}:{port}",
+        )
+        assert "$x^2 + y^2$" in result
+        assert "[OCR RETRY" not in result
+    finally:
+        server.shutdown()
+
+
+def test_ocr_with_retry_invalid_math_triggers_retry(tmp_path: Path) -> None:
+    """When OCR produces unbalanced math, retry with increasing max_tokens."""
+    from ocr import ocr_image_with_retry
+
+    img_path = tmp_path / "page_0001.png"
+    img_path.write_bytes(_minimal_png())
+
+    call_count = [0]
+
+    def mock_ocr(image_path: str, *, host: str = "", model: str = "", max_tokens: int = 0, on_chunk=None) -> str:
+        call_count[0] += 1
+        if call_count[0] == 1:
+            return "$$x^2"  # unbalanced → invalid
+        elif call_count[0] == 2:
+            return "$$x^2$$"  # balanced → valid
+        return "fallback"
+
+    result = ocr_image_with_retry(
+        str(img_path),
+        host="http://localhost",
+        ocr_fn=mock_ocr,
+    )
+    assert "$$x^2$$" in result
+    assert call_count[0] == 2  # retried once, succeeded on second attempt
+
+
+def test_ocr_with_retry_exhausted_returns_last_result(tmp_path: Path) -> None:
+    """After 3 failed attempts, the last (best-effort) result is returned."""
+    from ocr import ocr_image_with_retry
+
+    img_path = tmp_path / "page_0001.png"
+    img_path.write_bytes(_minimal_png())
+
+    call_count = [0]
+
+    def mock_ocr(image_path: str, *, host: str = "", model: str = "", max_tokens: int = 0, on_chunk=None) -> str:
+        call_count[0] += 1
+        # Always return unbalanced math — all attempts should fail
+        return f"$$unbalanced_{call_count[0]}"
+
+    result = ocr_image_with_retry(
+        str(img_path),
+        host="http://localhost",
+        ocr_fn=mock_ocr,
+    )
+    # Should return the last (3rd) attempt's output
+    assert "$$unbalanced_3" in result
+    assert call_count[0] == 3
+
+
+def test_ocr_with_retry_escalates_max_tokens(tmp_path: Path) -> None:
+    """Retry attempts use increasing max_tokens: 2048 → 3072 → 4096."""
+    from ocr import ocr_image_with_retry
+
+    img_path = tmp_path / "page_0001.png"
+    img_path.write_bytes(_minimal_png())
+
+    tokens_used: list[int] = []
+
+    def mock_ocr(image_path: str, *, host: str = "", model: str = "", max_tokens: int = 0, on_chunk=None) -> str:
+        tokens_used.append(max_tokens)
+        # Always invalid — triggers all 3 retries
+        return "$$x"
+
+    result = ocr_image_with_retry(
+        str(img_path),
+        host="http://localhost",
+        ocr_fn=mock_ocr,
+    )
+    assert tokens_used == [2048, 3072, 4096]

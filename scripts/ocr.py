@@ -11,6 +11,8 @@ from typing import Callable
 
 import requests
 
+from math_validator import validate_math
+
 
 # ---------------------------------------------------------------------------
 # Public API
@@ -19,6 +21,8 @@ import requests
 DEFAULT_HOST = "http://127.0.0.1:8080"
 DEFAULT_MODEL = "OCR_BBOX_4_8"
 DEFAULT_MAX_TOKENS = 1536
+
+_RETRY_MAX_TOKENS = [2048, 3072, 4096]  # escalating max_tokens for retry attempts
 
 
 def ocr_image(
@@ -69,6 +73,51 @@ def ocr_images(
         )
         parts.append(f"## {name}\n\n{text}")
     return "\n\n".join(parts)
+
+
+def ocr_image_with_retry(
+    image_path: str,
+    *,
+    host: str = DEFAULT_HOST,
+    model: str = DEFAULT_MODEL,
+    on_chunk: Callable[[str], None] | None = None,
+    ocr_fn: Callable[..., str] | None = None,
+) -> str:
+    """OCR a single page image with math-validation retry.
+
+    If the OCR output has unbalanced math delimiters, retry with
+    escalating ``max_tokens`` (2048 → 3072 → 4096). Stops early
+    when validation passes. Returns the best-effort (last) result.
+
+    Parameters
+    ----------
+    ocr_fn:
+        Inject a custom OCR function for testing. Must accept
+        ``(image_path, host, model, max_tokens, on_chunk)``.
+    """
+    _ocr = ocr_fn or ocr_image
+
+    result = ""
+    for attempt, tokens in enumerate(_RETRY_MAX_TOKENS, 1):
+        result = _ocr(
+            image_path,
+            host=host,
+            model=model,
+            max_tokens=tokens,
+            on_chunk=on_chunk if attempt == 1 else None,
+        )
+
+        valid, reason = validate_math(result)
+        if valid:
+            return result
+
+        print(
+            f"[OCR RETRY page={Path(image_path).name} attempt={attempt}/3 tokens={tokens}] "
+            f"{reason}",
+            file=sys.stderr,
+        )
+
+    return result
 
 
 # ---------------------------------------------------------------------------
