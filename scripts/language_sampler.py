@@ -98,3 +98,51 @@ def sample_pages_for_language_detection(
         pages[last_idx]["body"],
     ]
     return "\n\n".join(selected)
+
+
+def sample_pages_for_language_detection_multi(
+    pages: list[PageSummary],
+    rng: SeededRng | None = None,
+) -> list[str]:
+    """Pick representative pages for language detection as separate samples.
+
+    Returns a list of individual page body strings (not concatenated):
+    - Empty list → empty list
+    - 1 page → [body] (single-element list)
+    - 2-3 pages → list of all bodies
+    - >3 pages → [front_body, middle_body, back_body] (3-element list)
+
+    This mirrors the region-picking logic of sample_pages_for_language_detection
+    but returns separate samples for multi-sample agreement checking.
+    """
+    if not pages:
+        return []
+
+    if len(pages) <= 3:
+        return [p["body"] for p in pages]
+
+    M = len(pages)
+    if rng is None:
+        import time
+        rng = create_seeded_rng(int(time.time() * 1000))
+
+    # Region boundaries (same as single-sample version)
+    first_start = 0
+    first_end = min(3, M - 1)
+
+    mid_center = M // 2
+    mid_start = max(0, mid_center - 2)
+    mid_end = min(M - 1, mid_center + 1)
+
+    last_start = max(0, M - 4)
+    last_end = M - 1
+
+    first_idx = _pick_random_int(first_start, first_end, rng)
+    mid_idx = _pick_random_int(mid_start, mid_end, rng)
+    last_idx = _pick_random_int(last_start, last_end, rng)
+
+    return [
+        pages[first_idx]["body"],
+        pages[mid_idx]["body"],
+        pages[last_idx]["body"],
+    ]

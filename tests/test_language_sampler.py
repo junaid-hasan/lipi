@@ -140,3 +140,83 @@ def test_exactly_4_pages_boundary() -> None:
 
     for part in parts:
         assert part.startswith("Page ")
+
+
+# ============================================================================
+# Multi-sample function (issue 031)
+# ============================================================================
+
+def test_multi_sample_20_pages_returns_3_element_list() -> None:
+    """sample_pages_for_language_detection_multi returns 3-element list for 20 pages."""
+    from language_sampler import sample_pages_for_language_detection_multi, create_seeded_rng
+
+    pages = _make_pages([f"Page {i + 1} content." for i in range(20)])
+    rng = create_seeded_rng(42)
+    result = sample_pages_for_language_detection_multi(pages, rng)
+
+    assert isinstance(result, list)
+    assert len(result) == 3
+    # Each element should be a string page body
+    for body in result:
+        assert isinstance(body, str)
+        assert body.startswith("Page ")
+        assert body.endswith(" content.")
+    # All three should be distinct
+    assert len(set(result)) == 3
+
+
+def test_multi_sample_single_page_returns_1_element_list() -> None:
+    """sample_pages_for_language_detection_multi returns 1-element list for single page."""
+    from language_sampler import sample_pages_for_language_detection_multi
+
+    pages = _make_pages(["Hello, world!"])
+    result = sample_pages_for_language_detection_multi(pages)
+
+    assert isinstance(result, list)
+    assert len(result) == 1
+    assert result[0] == "Hello, world!"
+
+
+def test_multi_sample_3_pages_returns_list_of_all() -> None:
+    """For ≤3 pages, multi-sample returns all page bodies as a list."""
+    from language_sampler import sample_pages_for_language_detection_multi
+
+    pages = _make_pages(["First.", "Second.", "Third."])
+    result = sample_pages_for_language_detection_multi(pages)
+
+    assert isinstance(result, list)
+    assert len(result) == 3
+    assert result == ["First.", "Second.", "Third."]
+
+
+def test_multi_sample_empty_array_returns_empty_list() -> None:
+    """Multi-sample on empty array returns empty list."""
+    from language_sampler import sample_pages_for_language_detection_multi
+
+    result = sample_pages_for_language_detection_multi([])
+    assert result == []
+
+
+def test_multi_sample_deterministic_with_same_seed() -> None:
+    """Multi-sample with same seed produces same results."""
+    from language_sampler import sample_pages_for_language_detection_multi, create_seeded_rng
+
+    pages = _make_pages([f"Content {i}" for i in range(20)])
+    rng1 = create_seeded_rng(123)
+    rng2 = create_seeded_rng(123)
+    result1 = sample_pages_for_language_detection_multi(pages, rng1)
+    result2 = sample_pages_for_language_detection_multi(pages, rng2)
+    assert result1 == result2
+
+
+def test_original_sampler_unchanged() -> None:
+    """Existing sample_pages_for_language_detection behavior is unchanged."""
+    from language_sampler import sample_pages_for_language_detection
+
+    pages = _make_pages(["First page.", "Second page.", "Third page."])
+    result = sample_pages_for_language_detection(pages)
+    # Should still return a single concatenated string
+    assert isinstance(result, str)
+    assert "First page." in result
+    assert "Second page." in result
+    assert "Third page." in result

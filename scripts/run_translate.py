@@ -314,6 +314,121 @@ def _default_detect_language(sample: str, *, host: str, **kwargs) -> str:
     return "unknown"
 
 
+# ---------------------------------------------------------------------------
+# Multi-sample detection with agreement check (issue 031)
+# ---------------------------------------------------------------------------
+
+# Core 12-language fallback subset for detection
+_CORE_LANGUAGE_NAMES = [
+    "English", "French", "German", "Italian", "Spanish",
+    "Russian", "Chinese (Simplified)", "Japanese", "Arabic",
+    "Latin", "Ancient Greek", "Greek",
+]
+
+
+def _check_agreement(detects: list[str]) -> tuple[str, str] | None:
+    """Check agreement among 3 detection results.
+
+    Returns (language, confidence) where confidence is "high" or "low",
+    or None if no agreement (all 3 disagree).
+    """
+    from collections import Counter
+    counts = Counter(detects)
+    most_common = counts.most_common(1)[0]
+    if most_common[1] == 3:
+        return most_common[0], "high"
+    elif most_common[1] == 2:
+        return most_common[0], "low"
+    return None
+
+
+def _build_core_detection_prompt() -> str:
+    """Build a detection prompt restricted to the core 12-language subset."""
+    config = _load_language_config()
+    template: str = config["detection_prompt"]
+    language_list = ", ".join(_CORE_LANGUAGE_NAMES)
+    return template.replace("{detectable_languages}", language_list)
+
+
+def _default_detect_language_multi(
+    samples: list[str],
+    *,
+    host: str,
+    detect_fn: Callable[..., str] | None = None,
+    **kwargs,
+) -> str:
+    """Run multi-sample language detection with agreement check.
+
+    - For multi-page (3 samples): runs detection once per sample.
+    - For single-page (1 sample): runs detection 3 times on the same body.
+    - If all 3 agree → high confidence, use that language.
+    - If 2/3 agree → majority wins, low confidence.
+    - If 0/3 agree → retry with core 12-language subset.
+    - If core retry also 0/3 → fallback to "unknown".
+
+    *detect_fn* allows injecting a mock for testing.
+
+    Returns a lowercase language name or "unknown".
+    """
+    _detect_one = detect_fn or (lambda s, **kw: _default_detect_language(s, host=host))
+
+    if not samples:
+        return "unknown"
+
+    config = _load_language_config()
+    detectable_lower = [n.lower() for n in config["detectable_names"]]
+
+    # Run initial detection pass
+    if len(samples) == 1:
+        detects = [_detect_one(samples[0], host=host) for _ in range(3)]
+    else:
+        detects = [_detect_one(s, host=host) for s in samples]
+
+    # Check agreement on full set
+    result = _check_agreement(detects)
+    if result is not None:
+        lang, _confidence = result
+        if lang in detectable_lower:
+            return lang
+
+    # All 3 disagree — retry with core 12-language subset
+    core_prompt_template = _build_core_detection_prompt()
+
+    def _detect_core(sample: str) -> str:
+        # If mock is injected, use it for core detection too
+        if detect_fn is not None:
+            return detect_fn(sample, host=host)
+        prompt = _inject_detection_sample(core_prompt_template, sample)
+        try:
+            raw = _stream_detection(prompt, host=host)
+        except Exception as exc:
+            print(f"Warning: core detection failed ({exc}).", file=sys.stderr)
+            return "unknown"
+        cleaned = raw.strip()
+        alias_map: dict[str, str] = config["alias_map"]
+        resolved = alias_map.get(cleaned.lower())
+        if resolved is not None and resolved in _CORE_LANGUAGE_NAMES:
+            return resolved.lower()
+        cleaned_lower = cleaned.lower()
+        for name in _CORE_LANGUAGE_NAMES:
+            if name.lower() in cleaned_lower:
+                return name.lower()
+        return "unknown"
+
+    if len(samples) == 1:
+        core_detects = [_detect_core(samples[0]) for _ in range(3)]
+    else:
+        core_detects = [_detect_core(samples[i % len(samples)]) for i in range(3)]
+
+    core_result = _check_agreement(core_detects)
+    if core_result is not None:
+        lang, _confidence = core_result
+        if lang in detectable_lower:
+            return lang
+
+    return "unknown"
+
+
 def run_translate_pipeline(
     pdf_path: str,
     output_dir: str,
@@ -411,17 +526,31 @@ def run_translate_pipeline(
 
         # 3. Resolve source and target languages
         resolved_source = source_language.lower() if source_language else "unknown"
+        explicit_source = source_language is not None
         if not source_language:
-            from language_sampler import sample_pages_for_language_detection
+            from language_sampler import sample_pages_for_language_detection_multi
 
             pages = _split_pages(raw_md)
-            sample = sample_pages_for_language_detection(pages)
-            detected = _detect(sample, host=host)
+            samples = sample_pages_for_language_detection_multi(pages)
+            detected = _default_detect_language_multi(samples, host=host, detect_fn=_detect)
             # Validate against the known detectable names
             config = _load_language_config()
             detectable_lower = [n.lower() for n in config["detectable_names"]]
             if detected in detectable_lower:
                 resolved_source = detected
+        else:
+            # Cross-check: explicit flag vs auto-detection
+            from language_sampler import sample_pages_for_language_detection_multi
+
+            pages = _split_pages(raw_md)
+            samples = sample_pages_for_language_detection_multi(pages)
+            detected_auto = _default_detect_language_multi(samples, host=host, detect_fn=_detect)
+            if detected_auto != "unknown" and detected_auto != resolved_source:
+                print(
+                    f"Warning: detected language '{detected_auto}' differs from "
+                    f"--source-language '{source_language}'. Using '{source_language}'.",
+                    file=sys.stderr,
+                )
 
         # Resolve target language
         resolved_target = target_language
