@@ -1,0 +1,142 @@
+"""Tests for scripts/validate_translation.py."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+LIPI_ROOT = Path(__file__).resolve().parents[1]
+SCRIPTS = LIPI_ROOT / "scripts"
+sys.path.insert(0, str(SCRIPTS))
+
+
+# ============================================================================
+# Balanced math delimiters
+# ============================================================================
+
+def test_balanced_math_is_valid() -> None:
+    from validate_translation import validate_translation
+
+    source = "Some text with $x+y$ math and $$f(x)$$ display."
+    translated = "Some text with $x+y$ math and $$f(x)$$ display."
+    result = validate_translation(source, translated)
+    assert result["valid"] is True
+
+
+def test_unbalanced_inline_math_detected() -> None:
+    from validate_translation import validate_translation
+
+    source = "Math $a+b$ here."
+    translated = "Math $a+b here."  # missing closing $
+    result = validate_translation(source, translated)
+    assert result["valid"] is False
+    assert any("unbalanced" in f.lower() and "$" in f for f in result["failures"])
+
+
+def test_unbalanced_display_math_detected() -> None:
+    from validate_translation import validate_translation
+
+    source = "Display $$x$$ math."
+    translated = "Display $$x math."  # missing closing $$
+    result = validate_translation(source, translated)
+    assert result["valid"] is False
+    assert any("$$" in f for f in result["failures"])
+
+
+# ============================================================================
+# HTML table integrity
+# ============================================================================
+
+def test_balanced_tables_is_valid() -> None:
+    from validate_translation import validate_translation
+
+    source = "<table><tr><td>cell</td></tr></table>"
+    translated = "<table><tr><td>cell</td></tr></table>"
+    result = validate_translation(source, translated)
+    assert result["valid"] is True
+
+
+def test_missing_table_close_detected() -> None:
+    from validate_translation import validate_translation
+
+    source = "<table><tr><td>x</td></tr></table>"
+    translated = "<table><tr><td>x</td></tr>"  # missing </table>
+    result = validate_translation(source, translated)
+    assert result["valid"] is False
+    assert any("table" in f.lower() for f in result["failures"])
+
+
+def test_missing_tr_close_detected() -> None:
+    from validate_translation import validate_translation
+
+    source = "<table><tr><td>x</td></tr></table>"
+    translated = "<table><tr><td>x</td></table>"  # missing </tr>
+    result = validate_translation(source, translated)
+    assert result["valid"] is False
+    assert any("tr" in f.lower() for f in result["failures"])
+
+
+def test_missing_td_close_detected() -> None:
+    from validate_translation import validate_translation
+
+    source = "<table><tr><td>x</td></tr></table>"
+    translated = "<table><tr><td>x</tr></table>"  # missing </td>
+    result = validate_translation(source, translated)
+    assert result["valid"] is False
+    assert any("td" in f.lower() for f in result["failures"])
+
+
+# ============================================================================
+# --- separators
+# ============================================================================
+
+def test_separator_count_mismatch_detected() -> None:
+    from validate_translation import validate_translation
+
+    source = "part1\n---\npart2\n---\npart3"
+    translated = "part1\n---\npart2"
+    result = validate_translation(source, translated)
+    assert result["valid"] is False
+    assert any("separator" in f.lower() or "---" in f for f in result["failures"])
+
+
+# ============================================================================
+# Image refs
+# ============================================================================
+
+def test_image_ref_count_mismatch_detected() -> None:
+    from validate_translation import validate_translation
+
+    source = "![image](image_1.png) text ![image](image_2.png)"
+    translated = "![image](image_1.png) text"
+    result = validate_translation(source, translated)
+    assert result["valid"] is False
+    assert any("image ref" in f.lower() for f in result["failures"])
+
+
+# ============================================================================
+# Multiple failures
+# ============================================================================
+
+def test_multiple_failures_reported() -> None:
+    from validate_translation import validate_translation
+
+    source = "$x$ <table><tr><td>a</td></tr></table>"
+    translated = "$x <table><tr><td>a</td></tr>"  # unbalanced $ and missing </table>
+    result = validate_translation(source, translated)
+    assert result["valid"] is False
+    assert len(result["failures"]) >= 2
+
+
+# ============================================================================
+# Clean output
+# ============================================================================
+
+def test_clean_output_passes_all_checks() -> None:
+    from validate_translation import validate_translation
+
+    source = "$a+b$ $$c$$ <table><tr><td>x</td></tr></table> part1\n---\npart2 ![image](img.png)"
+    translated = "$a+b$ $$c$$ <table><tr><td>y</td></tr></table> part1\n---\npart2 ![image](img.png)"
+    result = validate_translation(source, translated)
+    assert result["valid"] is True
+    assert len(result["failures"]) == 0
