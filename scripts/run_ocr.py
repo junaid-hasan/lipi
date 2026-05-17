@@ -3,11 +3,13 @@
 
 from __future__ import annotations
 
+import shutil
 import sys
 from pathlib import Path
 from typing import Callable
 
 # Import sibling scripts
+from blank_page_detector import detect_blank
 from pdf_to_images import convert_pdf_to_images
 from render_bboxes import process_markdown
 
@@ -38,7 +40,7 @@ def run_ocr_pipeline(
         ``(image_path: str, host=str, model=str, max_tokens=int) -> str``
 
     Returns:
-        ``{"raw_md": Path, "rendered_md": Path, "html": Path, "pages": [Path]}``
+        ``{"raw_md": Path, "rendered_md": Path, "pages": [Path]}``
     """
     out = Path(output_dir).resolve()
     out.mkdir(parents=True, exist_ok=True)
@@ -46,6 +48,8 @@ def run_ocr_pipeline(
     stem = pdf.stem
 
     _ocr = ocr_fn or _default_ocr
+    assets_dir = out / "assets"
+    assets_dir.mkdir(parents=True, exist_ok=True)
 
     # 1. Convert PDF to page images
     first_page, last_page = _parse_pages(pages)
@@ -70,22 +74,36 @@ def run_ocr_pipeline(
     # Clean up the stem-named temp dir
     stem_dir = out / pdf.stem
     if stem_dir.is_dir():
-        import shutil
         shutil.rmtree(str(stem_dir), ignore_errors=True)
 
-    # 2. OCR each page sequentially
+    # 2. OCR each page sequentially (skip blank pages)
     raw_md_parts: list[str] = []
     for img_path in page_images:
         page_name = img_path.name
+        page_num = _extract_page_num(page_name)
         raw_md_parts.append(f"## {page_name}\n")
+
+        # Check for blank pages before OCR
         try:
-            text = _ocr(
-                str(img_path),
-                host=host,
-                max_tokens=max_tokens,
-            )
-        except Exception as exc:
-            text = f"[OCR FAILED: {exc}]"
+            blank, _ = detect_blank(str(img_path))
+        except Exception:
+            blank = False
+
+        if blank:
+            # Copy full page image to assets for inline rendering
+            full_name = f"doc-page-p{page_num:03d}-full.png"
+            shutil.copy(str(img_path), str(assets_dir / full_name))
+            text = f"*[Page {page_num} appears blank]*\n\n![image](assets/{full_name})"
+            print(f"  Page {page_num}: blank (skipped)", file=sys.stderr)
+        else:
+            try:
+                text = _ocr(
+                    str(img_path),
+                    host=host,
+                    max_tokens=max_tokens,
+                )
+            except Exception as exc:
+                text = f"[OCR FAILED: {exc}]"
         raw_md_parts.append(text)
 
     raw_md = "\n\n".join(raw_md_parts)
@@ -94,7 +112,6 @@ def run_ocr_pipeline(
 
     # 3. Render bboxes: crop images, replace placeholders
     page_image_map = {img.name: str(img) for img in page_images}
-    assets_dir = out / "assets"
     rendered = process_markdown(
         raw_md,
         page_images=page_image_map,
@@ -109,6 +126,14 @@ def run_ocr_pipeline(
         "rendered_md": rendered_md_path,
         "pages": page_images,
     }
+
+
+def _extract_page_num(name: str) -> int:
+    """Extract page number from filename like page_0001.png."""
+    try:
+        return int(name.split("_")[-1].split(".")[0])
+    except (ValueError, IndexError):
+        return 0
 
 
 def _parse_pages(pages_spec: str | None) -> tuple[int | None, int | None]:

@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 from typing import Callable
 
+from blank_page_detector import detect_blank
 from pdf_to_images import convert_pdf_to_images
 from render_bboxes import process_markdown
 from translate import translate_page_body
@@ -83,15 +84,33 @@ def run_translate_pipeline(
         import shutil
         shutil.rmtree(str(stem_dir), ignore_errors=True)
 
-    # 2. OCR each page → raw markdown
+    assets_dir = out / "assets"
+
+    # 2. OCR each page → raw markdown (skip blank pages)
     raw_parts: list[str] = []
     for img_path in page_images:
         page_name = img_path.name
+        page_num = int(page_name.split("_")[-1].split(".")[0]) if "_" in page_name else 0
         raw_parts.append(f"## {page_name}")
+
+        # Blank page detection
         try:
-            text = _ocr(str(img_path), host=host, max_tokens=max_tokens)
-        except Exception as exc:
-            text = f"[OCR FAILED: {exc}]"
+            blank, _ = detect_blank(str(img_path))
+        except Exception:
+            blank = False
+
+        if blank:
+            from shutil import copy
+            assets_dir.mkdir(parents=True, exist_ok=True)
+            full_name = f"doc-page-p{page_num:03d}-full.png"
+            copy(str(img_path), str(assets_dir / full_name))
+            text = f"*[Page {page_num} appears blank]*\n\n![image](assets/{full_name})"
+            print(f"  Page {page_num}: blank (skipped)", file=sys.stderr)
+        else:
+            try:
+                text = _ocr(str(img_path), host=host, max_tokens=max_tokens)
+            except Exception as exc:
+                text = f"[OCR FAILED: {exc}]"
         raw_parts.append(text)
     raw_md = "\n\n".join(raw_parts)
     (out / f"{stem}.ocr.raw.md").write_text(raw_md, encoding="utf-8")
