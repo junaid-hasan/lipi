@@ -18,11 +18,12 @@ sys.path.insert(0, str(SCRIPTS))
 
 
 # ---------------------------------------------------------------------------
-# Test PDFs (relative to the project root, not lipi root)
+# Test PDFs (relative to the lipi root, standalone)
 # ---------------------------------------------------------------------------
-PROJECT_ROOT = LIPI_ROOT.parent.parent  # tools/lipi -> tools -> project root
-GALLILEO_PDF = PROJECT_ROOT / "tools" / "gallileo_la.pdf"
-DELMONTE_PDF = PROJECT_ROOT / "tools" / "delmonte_it.pdf"
+FIXTURES = LIPI_ROOT / "tests" / "fixtures"
+GALLILEO_PDF = FIXTURES / "gallileo_la.pdf"
+DELMONTE_PDF = FIXTURES / "delmonte_it.pdf"
+ABKS_PDF = FIXTURES / "abks.pdf"
 
 
 def _require_pdftoppm() -> None:
