@@ -471,8 +471,8 @@ def test_multi_sample_detection_all_agree(tmp_path: Path) -> None:
         auto_start_server=False,
     )
 
-    # Detection should have been called 3 times (one per sample)
-    assert call_count[0] == 3
+    # Detection should have been called 6 times (3 source + 3 output verification)
+    assert call_count[0] == 6
     report = result["report"]
     assert report["language_detected"] == "french"
 
@@ -627,3 +627,165 @@ def test_explicit_source_language_matches_detected_no_warning(tmp_path: Path, ca
     # No warning about mismatch
     captured = capsys.readouterr()
     assert "mismatch" not in captured.err.lower()
+
+
+# ============================================================================
+# Translation footer and output verification (issue 033)
+# ============================================================================
+
+def test_footer_verified_variant() -> None:
+    """Footer for successful translation with verification."""
+    from run_translate import _generate_translation_footer
+
+    footer = _generate_translation_footer(
+        source_lang="French",
+        target_lang="Chinese",
+        verification_status="verified",
+    )
+    assert "translation-footer" in footer
+    assert "French → Chinese" in footer
+    assert "verified ✓" in footer
+
+
+def test_footer_mismatch_variant() -> None:
+    """Footer when output language doesn't match target."""
+    from run_translate import _generate_translation_footer
+
+    footer = _generate_translation_footer(
+        source_lang="French",
+        target_lang="Chinese",
+        verification_status="mismatch",
+        detected_output="English",
+    )
+    assert "translation-footer" in footer
+    assert "French → Chinese" in footer
+    assert "English" in footer
+    assert "review needed" in footer
+
+
+def test_footer_skipped_variant() -> None:
+    """Footer when translation was skipped (source==target)."""
+    from run_translate import _generate_translation_footer
+
+    footer = _generate_translation_footer(
+        source_lang="French",
+        target_lang="French",
+        verification_status="skipped",
+    )
+    assert "translation-footer" in footer
+    assert "translation skipped" in footer
+
+
+def test_footer_unknown_source_variant() -> None:
+    """Footer when source language could not be detected."""
+    from run_translate import _generate_translation_footer
+
+    footer = _generate_translation_footer(
+        source_lang="unknown",
+        target_lang="English",
+        verification_status="unknown_source",
+    )
+    assert "translation-footer" in footer
+    assert "could not detect" in footer.lower() or "Could not detect" in footer
+
+
+def test_footer_inconclusive_variant() -> None:
+    """Footer when output verification itself fails."""
+    from run_translate import _generate_translation_footer
+
+    footer = _generate_translation_footer(
+        source_lang="German",
+        target_lang="English",
+        verification_status="inconclusive",
+    )
+    assert "translation-footer" in footer
+    assert "verification inconclusive" in footer
+
+
+def test_footer_appended_to_translated_files(tmp_path: Path) -> None:
+    """Footer is appended to .translated.raw.md and .translated.md."""
+    from run_translate import run_translate_pipeline
+
+    pdf = FIXTURES / "abks.pdf"
+    out_dir = tmp_path / "output"
+
+    def _mock_ocr(image_path: str, **kwargs) -> str:
+        return "## page_0001.png\nTexte en français.\n\n## page_0002.png\nPlus de texte.\n\n## page_0003.png\nEncore.\n\n## page_0004.png\nFin."
+
+    def _mock_translate(page_body: str, **kwargs) -> str:
+        return page_body.replace("Texte", "Text").replace("français", "French")
+
+    def _mock_detect_language(sample: str, **kwargs) -> str:
+        # Source detection: all french
+        return "french"
+
+    result = run_translate_pipeline(
+        str(pdf),
+        str(out_dir),
+        pages="1-4",
+        dpi=72,
+        target_language="English",
+        ocr_fn=_mock_ocr,
+        translate_fn=_mock_translate,
+        detect_language_fn=_mock_detect_language,
+        render_html=False,
+        auto_start_server=False,
+    )
+
+    pdf_stem = Path(pdf).stem
+    translated_raw = (out_dir / f"{pdf_stem}.translated.raw.md").read_text()
+    translated_rendered = (out_dir / f"{pdf_stem}.translated.md").read_text()
+    ocr_raw = (out_dir / f"{pdf_stem}.ocr.raw.md").read_text()
+    ocr_rendered = (out_dir / f"{pdf_stem}.ocr.md").read_text()
+
+    # Translated files should have footer
+    assert "translation-footer" in translated_raw
+    assert "translation-footer" in translated_rendered
+
+    # OCR files should NOT have footer
+    assert "translation-footer" not in ocr_raw
+    assert "translation-footer" not in ocr_rendered
+
+
+def test_output_verification_in_report(tmp_path: Path) -> None:
+    """validation_report.json includes output_verification field."""
+    from run_translate import run_translate_pipeline
+
+    pdf = FIXTURES / "abks.pdf"
+    out_dir = tmp_path / "output"
+
+    def _mock_ocr(image_path: str, **kwargs) -> str:
+        return "## page_0001.png\nTexte en français.\n\n## page_0002.png\nPlus de texte.\n\n## page_0003.png\nEncore.\n\n## page_0004.png\nFin."
+
+    def _mock_translate(page_body: str, **kwargs) -> str:
+        return page_body.replace("Texte", "Text").replace("français", "French")
+
+    # Detection returns french for source, english for output verification
+    call_count = [0]
+    def _mock_detect_language(sample: str, **kwargs) -> str:
+        call_count[0] += 1
+        if call_count[0] <= 3:
+            return "french"  # Source detection
+        else:
+            return "english"  # Output verification (matches target)
+
+    result = run_translate_pipeline(
+        str(pdf),
+        str(out_dir),
+        pages="1-4",
+        dpi=72,
+        target_language="English",
+        ocr_fn=_mock_ocr,
+        translate_fn=_mock_translate,
+        detect_language_fn=_mock_detect_language,
+        render_html=False,
+        auto_start_server=False,
+    )
+
+    report = result["report"]
+    assert "output_verification" in report
+    ov = report["output_verification"]
+    assert "status" in ov
+    assert "detected" in ov
+    assert "confidence" in ov
+    assert ov["status"] in ("verified", "mismatch", "inconclusive")

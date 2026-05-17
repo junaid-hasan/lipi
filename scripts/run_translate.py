@@ -429,6 +429,37 @@ def _default_detect_language_multi(
     return "unknown"
 
 
+# ---------------------------------------------------------------------------
+# Translation footer generation (issue 033)
+# ---------------------------------------------------------------------------
+
+def _generate_translation_footer(
+    source_lang: str,
+    target_lang: str,
+    verification_status: str,
+    detected_output: str | None = None,
+) -> str:
+    """Generate the translation metadata footer."""
+    source_display = source_lang.capitalize() if source_lang != "unknown" else "Unknown"
+    target_display = target_lang
+
+    if verification_status == "skipped":
+        body = f"**Translation:** Document is in {source_display} — translation skipped"
+    elif verification_status == "unknown_source":
+        body = f"**Translation:** Could not detect source language — output is {target_display}"
+    elif verification_status == "verified":
+        body = f"**Translation:** {source_display} → {target_display} — verified ✓"
+    elif verification_status == "mismatch":
+        detected_display = detected_output.capitalize() if detected_output else "unknown"
+        body = f"**Translation:** {source_display} → {target_display} — ⚠ output detected as {detected_display}, review needed"
+    elif verification_status == "inconclusive":
+        body = f"**Translation:** {source_display} → {target_display} — verification inconclusive"
+    else:
+        body = f"**Translation:** {source_display} → {target_display}"
+
+    return f"<!-- translation-footer -->\n{body}\n<!-- /translation-footer -->"
+
+
 def run_translate_pipeline(
     pdf_path: str,
     output_dir: str,
@@ -636,6 +667,70 @@ def run_translate_pipeline(
                 })
 
             translated_raw = "\n\n".join(translated_parts)
+
+        # 4b. Output verification — run language detection on translated output
+        output_verification: dict = {}
+        translation_footer = ""
+        if resolved_source == "unknown":
+            translation_footer = _generate_translation_footer(
+                resolved_source, resolved_target, "unknown_source"
+            )
+            output_verification = {"status": "skipped", "detected": None, "confidence": None}
+        elif resolved_source.lower() == resolved_target.lower():
+            translation_footer = _generate_translation_footer(
+                resolved_source, resolved_target, "skipped"
+            )
+            output_verification = {"status": "skipped", "detected": None, "confidence": None}
+        else:
+            # Sample translated output and detect language
+            from language_sampler import sample_pages_for_language_detection_multi
+
+            trans_pages = _split_pages(translated_raw)
+            trans_samples = sample_pages_for_language_detection_multi(trans_pages)
+            if trans_samples:
+                try:
+                    detected_output = _default_detect_language_multi(
+                        trans_samples, host=host, detect_fn=_detect
+                    )
+                except Exception as exc:
+                    print(f"Warning: output verification failed ({exc}).", file=sys.stderr)
+                    detected_output = "unknown"
+            else:
+                detected_output = "unknown"
+
+            if detected_output == "unknown":
+                translation_footer = _generate_translation_footer(
+                    resolved_source, resolved_target, "inconclusive"
+                )
+                output_verification = {
+                    "status": "inconclusive",
+                    "detected": None,
+                    "confidence": None,
+                }
+            elif detected_output.lower() == resolved_target.lower():
+                translation_footer = _generate_translation_footer(
+                    resolved_source, resolved_target, "verified"
+                )
+                output_verification = {
+                    "status": "verified",
+                    "detected": detected_output,
+                    "confidence": "high",
+                }
+            else:
+                translation_footer = _generate_translation_footer(
+                    resolved_source, resolved_target, "mismatch",
+                    detected_output=detected_output,
+                )
+                output_verification = {
+                    "status": "mismatch",
+                    "detected": detected_output,
+                    "confidence": "low",
+                }
+
+        # Append footer to translated raw markdown
+        if translation_footer:
+            translated_raw = translated_raw.rstrip() + "\n\n" + translation_footer + "\n"
+
         (out / f"{stem}.translated.raw.md").write_text(translated_raw, encoding="utf-8")
 
         # 5. Render bboxes for OCR output
@@ -669,6 +764,7 @@ def run_translate_pipeline(
         report = {
             "language_detected": resolved_source,
             "target_language": resolved_target,
+            "output_verification": output_verification,
             "pages": validation_pages,
             "summary": {
                 "ok": ok_count,
