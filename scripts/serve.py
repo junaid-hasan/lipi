@@ -222,7 +222,7 @@ def write_router_ini() -> None:
 
 ; Global defaults shared across all models
 [*]
-c = 4096
+c = 3072
 ngl = 99
 temp = 0.2
 top-k = 0
@@ -239,7 +239,7 @@ hf-repo = junaid-hasan/LightOnOCR-2-1B-bbox-GGUF:Q4_K_M
 [TRANSLATION]
 hf-repo = junaid-hasan/Qwen3.5-2B-Q4_K_M-GGUF:Q4_K_M
 ngl = 99
-c = 4096
+c = 3072
 temp = 0.2
 top-k = 0
 top-p = 0.9
