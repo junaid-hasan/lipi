@@ -1,0 +1,146 @@
+{
+  "preferred_language": "English",
+  "detection_prompt": "You are a language detection assistant. Identify the language of the text below.\nSupported languages: {detectable_languages}.\nRespond with only the language name, nothing else.\n---\n{text}\n---",
+  "languages": [
+    {
+      "prompt_name": "English",
+      "aliases": ["english", "en"],
+      "detectable": true
+    },
+    {
+      "prompt_name": "French",
+      "aliases": ["french", "fr", "français", "francais"],
+      "detectable": true
+    },
+    {
+      "prompt_name": "Spanish",
+      "aliases": ["spanish", "es", "español", "espanol"],
+      "detectable": true
+    },
+    {
+      "prompt_name": "German",
+      "aliases": ["german", "de", "deutsch"],
+      "detectable": true
+    },
+    {
+      "prompt_name": "Italian",
+      "aliases": ["italian", "it", "italiano"],
+      "detectable": true
+    },
+    {
+      "prompt_name": "Russian",
+      "aliases": ["russian", "ru", "русский"],
+      "detectable": true
+    },
+    {
+      "prompt_name": "Arabic",
+      "aliases": ["arabic", "ar", "العربية"],
+      "detectable": true
+    },
+    {
+      "prompt_name": "Japanese",
+      "aliases": ["japanese", "ja", "日本語"],
+      "detectable": true
+    },
+    {
+      "prompt_name": "Korean",
+      "aliases": ["korean", "ko", "한국어"],
+      "detectable": true
+    },
+    {
+      "prompt_name": "Chinese (Simplified)",
+      "aliases": ["chinese (simplified)", "chinese simplified", "chinese", "zh", "zh-cn", "zh_cn", "中文", "简体中文"],
+      "detectable": true
+    },
+    {
+      "prompt_name": "Chinese (Traditional)",
+      "aliases": ["chinese (traditional)", "chinese traditional", "zh-tw", "zh_tw", "繁體中文", "繁体中文"],
+      "detectable": true
+    },
+    {
+      "prompt_name": "Portuguese",
+      "aliases": ["portuguese", "pt", "português", "portugues"],
+      "detectable": true
+    },
+    {
+      "prompt_name": "Dutch",
+      "aliases": ["dutch", "nl", "nederlands"],
+      "detectable": true
+    },
+    {
+      "prompt_name": "Polish",
+      "aliases": ["polish", "pl", "polski"],
+      "detectable": true
+    },
+    {
+      "prompt_name": "Ukrainian",
+      "aliases": ["ukrainian", "uk", "українська"],
+      "detectable": true
+    },
+    {
+      "prompt_name": "Turkish",
+      "aliases": ["turkish", "tr", "türkçe", "turkce"],
+      "detectable": true
+    },
+    {
+      "prompt_name": "Indonesian",
+      "aliases": ["indonesian", "id", "bahasa indonesia"],
+      "detectable": true
+    },
+    {
+      "prompt_name": "Vietnamese",
+      "aliases": ["vietnamese", "vi", "tiếng việt", "tieng viet"],
+      "detectable": true
+    },
+    {
+      "prompt_name": "Thai",
+      "aliases": ["thai", "th", "ไทย"],
+      "detectable": true
+    },
+    {
+      "prompt_name": "Czech",
+      "aliases": ["czech", "cs", "čeština", "cestina"],
+      "detectable": true
+    },
+    {
+      "prompt_name": "Romanian",
+      "aliases": ["romanian", "ro", "română", "romana"],
+      "detectable": true
+    },
+    {
+      "prompt_name": "Hindi",
+      "aliases": ["hindi", "hi", "हिन्दी"],
+      "detectable": true
+    },
+    {
+      "prompt_name": "Persian",
+      "aliases": ["persian", "fa", "farsi", "فارسی"],
+      "detectable": true
+    },
+    {
+      "prompt_name": "Swedish",
+      "aliases": ["swedish", "sv", "svenska"],
+      "detectable": true
+    },
+    {
+      "prompt_name": "Hungarian",
+      "aliases": ["hungarian", "hu", "magyar"],
+      "detectable": true
+    },
+    {
+      "prompt_name": "Latin",
+      "aliases": ["latin", "la", "latina"],
+      "detectable": true
+    },
+    {
+      "prompt_name": "Ancient Greek",
+      "aliases": ["ancient greek", "grc", "greek ancient", "ἀρχαία ἑλληνική"],
+      "detectable": true
+    },
+    {
+      "prompt_name": "Greek",
+      "aliases": ["greek", "el", "modern greek", "ελληνικά", "ellinika"],
+      "detectable": true
+    }
+  ]
+}

@@ -33,7 +33,7 @@ def test_translate_pipeline_produces_output_structure(tmp_path: Path) -> None:
         return page_body.replace("Source", "Translated")
 
     def _mock_detect_language(sample: str, **kwargs) -> str:
-        return "english"
+        return "french"
 
     result = run_translate_pipeline(
         str(pdf),
@@ -43,6 +43,8 @@ def test_translate_pipeline_produces_output_structure(tmp_path: Path) -> None:
         ocr_fn=_mock_ocr,
         translate_fn=_mock_translate,
         detect_language_fn=_mock_detect_language,
+        render_html=False,
+        auto_start_server=False,
     )
 
     pdf_stem = Path(pdf).stem
@@ -87,6 +89,8 @@ def test_language_flag_skips_detection(tmp_path: Path) -> None:
         ocr_fn=_mock_ocr,
         translate_fn=_mock_translate,
         detect_language_fn=_mock_detect_language,
+        render_html=False,
+        auto_start_server=False,
     )
 
     # Detection should NOT have been called
@@ -114,6 +118,8 @@ def test_validation_report_generated(tmp_path: Path) -> None:
         language="english",
         ocr_fn=_mock_ocr,
         translate_fn=_mock_translate,
+        render_html=False,
+        auto_start_server=False,
     )
 
     report_path = out_dir / "validation_report.json"
@@ -148,6 +154,8 @@ def test_pipeline_page_range(tmp_path: Path) -> None:
         language="english",
         ocr_fn=_mock_ocr,
         translate_fn=_mock_translate,
+        render_html=False,
+        auto_start_server=False,
     )
 
     assert len(ocr_calls) == 2
