@@ -23,8 +23,20 @@
 }
 
 /* ===================================================================
-   Dark mode
+   Dark mode (data-theme attribute, set by toggle or --dark flag)
    =================================================================== */
+
+[data-theme="dark"] {
+  --bg:         #1e1b17;
+  --fg:         #efe7d7;
+  --border:     #4a4237;
+  --shadow:     0 10px 28px rgba(0,0,0,0.4);
+  --code-bg:    #2a2722;
+  --code-border:#4a4237;
+  --table-border:#4a4237;
+  --blockquote-border: #666;
+  --page-label: #999;
+}
 
 @media (prefers-color-scheme: dark) {
   :root {
@@ -38,18 +50,6 @@
     --blockquote-border: #666;
     --page-label: #999;
   }
-}
-
-.dark {
-  --bg:         #1e1b17;
-  --fg:         #efe7d7;
-  --border:     #4a4237;
-  --shadow:     0 10px 28px rgba(0,0,0,0.4);
-  --code-bg:    #2a2722;
-  --code-border:#4a4237;
-  --table-border:#4a4237;
-  --blockquote-border: #666;
-  --page-label: #999;
 }
 
 /* ===================================================================
@@ -69,7 +69,7 @@ body {
 @media (prefers-color-scheme: dark) {
   body { background: #181510; }
 }
-.dark body, body.dark { background: #181510; }
+[data-theme="dark"] body { background: #181510; }
 
 /* ===================================================================
    Paper container
@@ -173,3 +173,33 @@ body {
    =================================================================== */
 
 .paper .katex { font-size: 1.1em; }
+
+/* ===================================================================
+   Theme toggle button
+   =================================================================== */
+
+#theme-toggle {
+  position: fixed;
+  top: 0.6rem;
+  right: 0.8rem;
+  z-index: 9999;
+  width: 2rem;
+  height: 2rem;
+  font-size: 1.1rem;
+  line-height: 1;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg);
+  cursor: pointer;
+  opacity: 0.6;
+  transition: opacity 0.15s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+#theme-toggle:hover {
+  opacity: 1;
+}

@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import shutil
+import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 LIPI_ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = LIPI_ROOT / "scripts"
@@ -99,3 +103,59 @@ def test_preprocess_pandoc_keeps_text_flow_continuous() -> None:
     assert "First paragraph." in result
     assert "Second paragraph." in result
     assert "Third paragraph." in result
+
+
+# ============================================================================
+# Dark mode toggle (Node HTML output)
+# ============================================================================
+
+def test_node_html_contains_theme_toggle(tmp_path: Path) -> None:
+    """Generated Node HTML contains toggle button and theme script."""
+    import subprocess
+    import shutil
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node not installed")
+
+    md = tmp_path / "test.md"
+    md.write_text("# Hello\n\nSome content here.")
+
+    html_out = tmp_path / "test.html"
+    result = subprocess.run(
+        [node, str(SCRIPTS / "render_html.js"), str(md), "--output", str(html_out)],
+        capture_output=True, text=True,
+    )
+    assert result.returncode == 0, result.stderr
+
+    html = html_out.read_text()
+    assert 'id="theme-toggle"' in html
+    assert "lipi-theme" in html
+    assert "localStorage" in html
+    assert "matchMedia" in html
+
+
+def test_node_html_dark_flag_sets_initial_theme(tmp_path: Path) -> None:
+    """--dark flag sets data-theme=\"dark\" on <html>."""
+    import subprocess
+    import shutil
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node not installed")
+
+    md = tmp_path / "test.md"
+    md.write_text("# Dark test")
+
+    html_out = tmp_path / "test.html"
+    result = subprocess.run(
+        [node, str(SCRIPTS / "render_html.js"), str(md), "--output", str(html_out), "--dark"],
+        capture_output=True, text=True,
+    )
+    assert result.returncode == 0, result.stderr
+
+    html = html_out.read_text()
+    # The <html> tag should have data-theme="dark"
+    assert 'data-theme="dark"' in html
+    # Toggle button should still be present
+    assert 'id="theme-toggle"' in html

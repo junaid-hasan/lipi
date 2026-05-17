@@ -106,14 +106,52 @@ const bodyContent = renderedParts.join("");
 // Build standalone HTML document
 // ---------------------------------------------------------------------------
 
-const darkClass = dark ? ' class="dark"' : "";
+const darkAttr = dark ? ' data-theme="dark"' : "";
+
+// Inline script: runs before paint to avoid theme flash.
+// Priority: localStorage > default attribute (from --dark flag) > prefers-color-scheme
+const themeScript = `
+<script>
+(function() {
+  var saved = localStorage.getItem('lipi-theme');
+  if (saved === 'dark' || saved === 'light') {
+    document.documentElement.setAttribute('data-theme', saved);
+  } else if (document.documentElement.getAttribute('data-theme') === 'dark') {
+    /* --dark flag defaults to dark; keep it */
+  } else if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
+    document.documentElement.setAttribute('data-theme', 'dark');
+  }
+})();
+</script>`;
+
+// Toggle button and script (at end of body)
+const toggleHtml = `
+<button id="theme-toggle" title="Toggle light/dark mode" aria-label="Toggle light/dark mode">☀</button>
+<script>
+(function() {
+  var btn = document.getElementById('theme-toggle');
+  function updateIcon() {
+    var dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    btn.textContent = dark ? '☾' : '☀';
+  }
+  updateIcon();
+  btn.addEventListener('click', function() {
+    var current = document.documentElement.getAttribute('data-theme');
+    var next = current === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    localStorage.setItem('lipi-theme', next);
+    updateIcon();
+  });
+})();
+</script>`;
 
 const html = `<!DOCTYPE html>
-<html lang="en"${darkClass}>
+<html lang="en"${darkAttr}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OCR Output</title>
+${themeScript}
 <style>
 ${css}
 </style>
@@ -122,6 +160,7 @@ ${css}
 <div class="paper">
 ${bodyContent}
 </div>
+${toggleHtml}
 </body>
 </html>
 `;
