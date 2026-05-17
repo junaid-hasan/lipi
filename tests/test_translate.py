@@ -139,3 +139,73 @@ def test_translate_page_body_preserves_bboxes():
         assert "![image](image_2.png)" in result
     finally:
         server.shutdown()
+
+
+# ============================================================================
+# Source language injection (issue 019)
+# ============================================================================
+
+def test_translate_page_body_skips_english() -> None:
+    """When source language is English, translation is skipped."""
+    from translate import translate_page_body
+
+    body = "This is English text with math $x^2$ here."
+
+    def mock_stream(prompt, user_content, *, host, model, max_tokens, on_chunk=None):
+        # Should never be called
+        raise RuntimeError("Translation should not be called for English")
+
+    # Monkey-patch _stream_chat
+    import translate
+    original = translate._stream_chat
+    translate._stream_chat = mock_stream
+    try:
+        result = translate_page_body(body, source_language="english")
+        assert result == body  # unchanged
+    finally:
+        translate._stream_chat = original
+
+
+def test_translate_page_body_uses_language_in_prompt() -> None:
+    """The source language is injected into the translation prompt."""
+    from translate import translate_page_body
+
+    body = "Quid est veritas?"
+    captured_prompt = []
+
+    def mock_stream(prompt, user_content, *, host, model, max_tokens, on_chunk=None):
+        captured_prompt.append(prompt)
+        return "What is truth?"
+
+    import translate
+    original = translate._stream_chat
+    translate._stream_chat = mock_stream
+    try:
+        result = translate_page_body(body, source_language="latin")
+        assert result == "What is truth?"
+        assert "latin" in captured_prompt[0].lower()
+    finally:
+        translate._stream_chat = original
+
+
+def test_translate_markdown_passes_language() -> None:
+    """translate_markdown passes source_language through to per-page calls."""
+    from translate import translate_markdown
+
+    captured_languages = []
+
+    def mock_translate_page(source_body, *, host, model, max_tokens, on_chunk=None,
+                           source_language=None):
+        captured_languages.append(source_language)
+        return source_body  # echo
+
+    import translate
+    original = translate.translate_page_body
+    translate.translate_page_body = mock_translate_page
+    try:
+        md = "## page_0001.png\nSome text.\n\n## page_0002.png\nMore text."
+        result = translate_markdown(md, source_language="french")
+        assert all(lang == "french" for lang in captured_languages)
+        assert len(captured_languages) == 2
+    finally:
+        translate.translate_page_body = original

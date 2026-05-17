@@ -131,6 +131,7 @@ def run_translate_pipeline(
                 page_md,
                 host=host,
                 max_tokens=max_tokens,
+                source_language=detected,
             )
         except Exception as exc:
             translated = f"[TRANSLATION FAILED: {exc}]"

@@ -21,7 +21,7 @@ DEFAULT_MODEL = "TRANSLATION"
 DEFAULT_MAX_TOKENS = 2048
 
 DEFAULT_PROMPT = """\
-You are a translator. Translate the following text to English.
+You are a translator. The source text is in {language}. Translate the following text to English.
 
 Rules:
 - Translate only natural-language text (paragraphs, headings, captions, footnotes).
@@ -199,13 +199,27 @@ def translate_page_body(
     model: str = DEFAULT_MODEL,
     max_tokens: int = DEFAULT_MAX_TOKENS,
     on_chunk: Callable[[str], None] | None = None,
+    source_language: str | None = None,
 ) -> str:
     """Translate a single page's body (with bbox refs) to English.
 
     Bbox references are extracted, the text is translated, then bboxes
     are re-interleaved at their original positions.  Up to 3 retries
     with escalating prompts if structural validation fails.
+
+    Parameters
+    ----------
+    source_language:
+        The detected source language (e.g. ``"latin"``, ``"french"``).
+        When ``"english"``, translation is skipped and the input is
+        returned as-is.  Injected into the prompt template.
     """
+    # Skip translation for English source text
+    if source_language and source_language.lower() == "english":
+        return source_body
+
+    lang = source_language or "the source"
+
     segments, bbox_lines = _split_bbox_segments(source_body)
     to_translate = _join_segments_for_translation(segments)
 
@@ -214,6 +228,7 @@ def translate_page_body(
 
     for attempt in range(4):  # 1 initial + 3 retries
         prompt = RETRY_PROMPTS[attempt] if attempt > 0 else DEFAULT_PROMPT
+        prompt = prompt.format(language=lang)
 
         try:
             translated = _stream_chat(
@@ -257,6 +272,7 @@ def translate_markdown(
     model: str = DEFAULT_MODEL,
     max_tokens: int = DEFAULT_MAX_TOKENS,
     on_chunk: Callable[[str], None] | None = None,
+    source_language: str | None = None,
 ) -> str:
     """Translate each page in *markdown* to English, preserving markers.
 
@@ -283,6 +299,7 @@ def translate_markdown(
             model=model,
             max_tokens=max_tokens,
             on_chunk=on_chunk,
+            source_language=source_language,
         )
         output.append(translated_body)
 
@@ -303,6 +320,7 @@ def main() -> None:
     parser.add_argument("--host", default=DEFAULT_HOST, help="llama-server base URL.")
     parser.add_argument("--model", default=DEFAULT_MODEL, help="Model alias.")
     parser.add_argument("--max-tokens", type=int, default=DEFAULT_MAX_TOKENS)
+    parser.add_argument("--source-language", default=None, help="Source language (e.g. latin, french). English skips translation.")
     parser.add_argument("--output", "-o", default=None, help="Output file (default: stdout).")
     args = parser.parse_args()
 
@@ -312,6 +330,7 @@ def main() -> None:
         host=args.host,
         model=args.model,
         max_tokens=args.max_tokens,
+        source_language=args.source_language,
     )
 
     if args.output:
