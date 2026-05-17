@@ -104,15 +104,9 @@ def run_ocr_pipeline(
     rendered_md_path = out / f"{stem}.ocr.md"
     rendered_md_path.write_text(rendered.output_markdown, encoding="utf-8")
 
-    # 4. Generate HTML stubs
-    html_body = _build_html_stub(stem, rendered.output_markdown)
-    html_path = out / f"{stem}.ocr.html"
-    html_path.write_text(html_body, encoding="utf-8")
-
     return {
         "raw_md": raw_md_path,
         "rendered_md": rendered_md_path,
-        "html": html_path,
         "pages": page_images,
     }
 
@@ -124,30 +118,6 @@ def _parse_pages(pages_spec: str | None) -> tuple[int | None, int | None]:
     first = int(parts[0]) if parts[0] else None
     last = int(parts[1]) if len(parts) > 1 else first
     return first, last
-
-
-def _build_html_stub(stem: str, markdown: str) -> str:
-    """Build a standalone HTML stub embedding the rendered markdown."""
-    return f"""<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{stem} — OCR Output</title>
-<style>
-  body {{ font-family: system-ui, sans-serif; max-width: 48rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }}
-  pre {{ background: #f4f4f4; padding: 1rem; overflow-x: auto; border-radius: 4px; }}
-</style>
-</head>
-<body>
-<h1>{stem}</h1>
-<pre>{_escape_html(markdown)}</pre>
-</body>
-</html>"""
-
-
-def _escape_html(text: str) -> str:
-    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
 # ---------------------------------------------------------------------------
@@ -182,7 +152,8 @@ def main() -> None:
     print(f"\nDone. Output written to {args.output_dir}/")
     print(f"  Raw OCR : {result['raw_md']}")
     print(f"  Rendered: {result['rendered_md']}")
-    print(f"  HTML    : {result['html']}")
+    print(f"  Pages   : {len(result['pages'])}")
+    print(f"\n  To generate HTML: python3 scripts/render_all_html.py {result['rendered_md']}")
 
 
 if __name__ == "__main__":

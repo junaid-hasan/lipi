@@ -84,11 +84,11 @@ def test_pipeline_page_range(tmp_path: Path) -> None:
 
 
 # ============================================================================
-# HTML stubs
+# No HTML stubs — render_all_html.py does that separately
 # ============================================================================
 
-def test_pipeline_generates_html_stubs(tmp_path: Path) -> None:
-    """HTML stub files are generated when Node rendering isn't available."""
+def test_pipeline_no_longer_produces_html_stubs(tmp_path: Path) -> None:
+    """Orchestrators produce markdown only. HTML via render_all_html.py."""
     from run_ocr import run_ocr_pipeline
 
     pdf = FIXTURES / "abks.pdf"
@@ -97,7 +97,7 @@ def test_pipeline_generates_html_stubs(tmp_path: Path) -> None:
     def _mock_ocr(image_path: str, **kwargs) -> str:
         return "Content\n"
 
-    run_ocr_pipeline(
+    result = run_ocr_pipeline(
         str(pdf),
         str(out_dir),
         pages="1-1",
@@ -106,8 +106,9 @@ def test_pipeline_generates_html_stubs(tmp_path: Path) -> None:
     )
 
     pdf_stem = Path(pdf).stem
-    html_file = out_dir / f"{pdf_stem}.ocr.html"
-    assert html_file.exists()
-    html_content = html_file.read_text()
-    assert pdf_stem in html_content
-    assert "<html" in html_content.lower() or "<!doctype" in html_content.lower()
+    # HTML stubs should NOT exist
+    assert not (out_dir / f"{pdf_stem}.ocr.html").exists()
+    # But markdown files should
+    assert result["raw_md"].exists()
+    assert result["rendered_md"].exists()
+    assert "pages" in result

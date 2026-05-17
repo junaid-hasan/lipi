@@ -176,11 +176,7 @@ def run_translate_pipeline(
     )
     (out / f"{stem}.translated.md").write_text(translated_rendered.output_markdown, encoding="utf-8")
 
-    # 7. HTML stubs
-    _write_html_stub(out, f"{stem}.ocr.html", stem, ocr_rendered.output_markdown)
-    _write_html_stub(out, f"{stem}.translated.html", stem, translated_rendered.output_markdown)
-
-    # 8. Validation report
+    # 7. Validation report
     ok_count = sum(1 for p in validation_pages if p["status"] == "ok")
     retried_count = sum(1 for p in validation_pages if p["status"] == "retried")
     failed_count = sum(1 for p in validation_pages if p["status"] == "failed")
@@ -195,6 +191,8 @@ def run_translate_pipeline(
         "output_dir": str(out),
         "language": detected,
         "report": report,
+        "ocr_md": str(out / f"{stem}.ocr.md"),
+        "translated_md": str(out / f"{stem}.translated.md"),
     }
 
 
@@ -213,27 +211,6 @@ def _extract_page_body(markdown: str, page_name: str) -> str:
     pattern = re.compile(rf"^## {re.escape(page_name)}\s*\n(.*?)(?=^## |\Z)", re.MULTILINE | re.DOTALL)
     m = pattern.search(markdown)
     return m.group(1).strip() if m else markdown
-
-
-def _write_html_stub(out: Path, filename: str, stem: str, markdown: str) -> None:
-    escaped = markdown.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-    html = f"""<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{stem} — Output</title>
-<style>
-  body {{ font-family: system-ui, sans-serif; max-width: 48rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }}
-  pre {{ background: #f4f4f4; padding: 1rem; overflow-x: auto; border-radius: 4px; }}
-</style>
-</head>
-<body>
-<h1>{stem}</h1>
-<pre>{escaped}</pre>
-</body>
-</html>"""
-    (out / filename).write_text(html, encoding="utf-8")
 
 
 # ---------------------------------------------------------------------------
@@ -271,6 +248,8 @@ def main() -> None:
     print(f"Output: {result['output_dir']}/")
     summary = result["report"]["summary"]
     print(f"Pages: {summary['ok']} ok, {summary['retried']} retried, {summary['failed']} failed")
+    print(f"\n  To generate HTML:")
+    print(f"  python3 scripts/render_all_html.py {result['ocr_md']} {result['translated_md']}")
 
 
 if __name__ == "__main__":

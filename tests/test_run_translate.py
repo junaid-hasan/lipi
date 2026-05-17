@@ -50,8 +50,6 @@ def test_translate_pipeline_produces_output_structure(tmp_path: Path) -> None:
     assert (out_dir / f"{pdf_stem}.ocr.md").exists()
     assert (out_dir / f"{pdf_stem}.translated.raw.md").exists()
     assert (out_dir / f"{pdf_stem}.translated.md").exists()
-    assert (out_dir / f"{pdf_stem}.ocr.html").exists()
-    assert (out_dir / f"{pdf_stem}.translated.html").exists()
     assert (out_dir / "pages").is_dir()
     assert (out_dir / "assets").is_dir()
     assert (out_dir / "validation_report.json").exists()

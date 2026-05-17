@@ -52,7 +52,7 @@ def _node_render(input_md: Path, output_html: Path, dark: bool = False) -> None:
     tmp_md.write_text(processed, encoding="utf-8")
 
     cmd = [
-        "node", str(SKRIPTS := SKILL_ROOT / "scripts" / "render_html.js"),
+        "node", str(SKILL_ROOT / "scripts" / "render_html.js"),
         str(tmp_md),
         "--output", str(output_html),
     ]
