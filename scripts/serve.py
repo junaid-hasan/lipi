@@ -105,20 +105,27 @@ def _find_llama_server() -> str:
     """Locate the llama-server binary."""
     import shutil
 
-    # Check skill-relative build dirs first
+    # 1. PATH (preferred — user installed it system-wide)
+    which = shutil.which("llama-server")
+    if which:
+        return which
+
+    # 2. Common build locations relative to skill root
     candidates = [
         SKILL_ROOT.parent / "llama.cpp" / "build" / "bin" / "llama-server",
+        SKILL_ROOT.parent.parent / "llama.cpp" / "build" / "bin" / "llama-server",
+        Path.home() / "llama.cpp" / "build" / "bin" / "llama-server",
     ]
     for c in candidates:
         if c.is_file():
             return str(c)
 
-    which = shutil.which("llama-server")
-    if which:
-        return which
-
     raise FileNotFoundError(
-        "llama-server not found. Build llama.cpp or install it on PATH."
+        "llama-server not found.\n"
+        "Install it via:\n"
+        "  git clone https://github.com/ggml-org/llama.cpp\n"
+        "  cd llama.cpp && cmake -B build && cmake --build build --config Release -j\n"
+        + "  export PATH=$PATH:$(pwd)/build/bin\n"
     )
 
 
@@ -155,7 +162,8 @@ def start_server(
         kwargs["stderr"] = subprocess.STDOUT
         kwargs["start_new_session"] = True
 
-    proc = subprocess.Popen(cmd, **kwargs)
+    # Ensure relative model paths in INI resolve correctly
+    proc = subprocess.Popen(cmd, cwd=str(SKILL_ROOT), **kwargs)
 
     if daemon:
         _write_pid(proc.pid)

@@ -71,9 +71,7 @@ def download_model(
         repo_id=repo_id,
         filename=filename,
         local_dir=str(dest_dir),
-        local_dir_use_symlinks=False,
         token=hf_token,
-        resume=True,
     )
     return Path(path)
 
