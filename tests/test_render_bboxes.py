@@ -213,3 +213,59 @@ def test_overlay_generation(tmp_path: Path) -> None:
     # Verify it's a valid PNG by opening it
     overlay = Image.open(str(overlay_path))
     assert overlay.size == (100, 100)
+
+# ============================================================================
+# Trailing bracket handling (issue 017)
+# ============================================================================
+
+def test_parse_bbox_with_trailing_bracket() -> None:
+    """![image](image_1.png)50,27,934,968] — trailing ] stripped, coords valid."""
+    from render_bboxes import parse_bboxes
+
+    md = "![image](image_1.png)50,27,934,968]"
+    result = parse_bboxes(md, page_number=3)
+
+    assert len(result.detections) == 1
+    d = result.detections[0]
+    assert d.norm == (50, 27, 934, 968)
+    assert d.ref == "image_1.png"
+    # Trailing ] must NOT appear in cleaned body
+    assert ")" in result.cleaned_body  # the correct image ref
+    assert "!" in result.cleaned_body
+
+
+def test_cleaned_body_no_trailing_bracket() -> None:
+    """After cleanup, the trailing ] must be absent."""
+    from render_bboxes import parse_bboxes
+
+    md = "![image](image_1.png)50,27,934,968]"
+    result = parse_bboxes(md, page_number=4)
+
+    # Cleand body should be "![image](image_1.png)" — no stray ]
+    assert result.cleaned_body == "![image](image_1.png)"
+
+
+def test_parse_bbox_without_trailing_bracket_regression() -> None:
+    """Bbox without trailing ] still parses correctly (regression)."""
+    from render_bboxes import parse_bboxes
+
+    md = "![image](image_1.png)173,269,827,410"
+    result = parse_bboxes(md, page_number=1)
+
+    assert len(result.detections) == 1
+    d = result.detections[0]
+    assert d.norm == (173, 269, 827, 410)
+
+
+def test_parse_multiple_bboxes_mixed_brackets() -> None:
+    """Multiple bboxes with mixed trailing ] — all parse correctly."""
+    from render_bboxes import parse_bboxes
+
+    md = "![image](image_1.png)50,27,934,968] text ![image](image_2.png)10,20,30,40"
+    result = parse_bboxes(md, page_number=3)
+
+    assert len(result.detections) == 2
+    assert result.detections[0].norm == (50, 27, 934, 968)
+    assert result.detections[1].norm == (10, 20, 30, 40)
+    # First one had trailing ], second didn't
+    assert "!" in result.cleaned_body

@@ -42,7 +42,7 @@ class ProcessResult:
 
 # Matches: ![image](image_N.png)X1,Y1,X2,Y2
 _BBOX_INLINE_PATTERN = re.compile(
-    r"!\[image\]\((image_\d+\.png)\)\s*(\d+),(\d+),(\d+),(\d+)"
+    r"!\[image\]\((image_\d+\.png)\)\s*(\d+),(\d+),(\d+),(\d+)\]?"
 )
 
 _IMAGE_REF_PATTERN = re.compile(r"!\[image\]\((image_\d+\.png)\)")
