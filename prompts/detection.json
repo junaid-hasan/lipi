@@ -1,0 +1,4 @@
+{
+  "detect_language": "You are a language detection assistant. Identify the language of the text below.\nSupported languages: latin, german, french, italian, russian, english, arabic, japanese, chinese.\nRespond with only the language name, nothing else.\n---\n{text}\n---",
+  "supported_languages": ["latin", "german", "french", "italian", "russian", "english", "arabic", "japanese", "chinese"]
+}

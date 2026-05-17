@@ -1,29 +1,38 @@
 # Lipi
 
-**Lipi** is a PDF OCR, translation, and HTML rendering pipeline for scientific papers. It extracts text from PDFs via OCR, translates it, and renders the result as readable HTML with math support.
+OCR and translation CLI for academic papers. Runs locally with GGUF models — no cloud services required.
 
 ## Quickstart
 
 ```bash
-# Install Python dependencies
+# 1. Install dependencies
 pip install -r requirements.txt
-
-# Install Node dependencies
 npm install
 
-# Convert a PDF to page images
-python scripts/pdf_to_images.py input.pdf --output-dir output/
+# 2. Download models (~3 GB)
+python3 scripts/setup.py
+
+# 3. Start the inference server
+python3 scripts/serve.py start
+
+# 4. OCR + translate a paper
+python3 scripts/run_translate.py document.pdf --language it
+
+# 5. View the result
+open output/document.translated.html
 ```
 
 ## Directory Layout
 
 ```
-scripts/       # Python CLI tools (pdf_to_images, ocr, translate, etc.)
-prompts/       # LLM prompt templates
-css/           # Stylesheets for HTML rendering
-templates/     # Jinja2 / HTML templates
-models/        # Local GGUF model storage
-references/    # Reference documents and notes
+scripts/        # Python + Node CLI tools
+prompts/        # LLM prompt templates (translation, detection)
+css/            # AMSart-inspired stylesheet
+css/amsart.css  # Paper container + dark mode
+templates/      # Pandoc HTML template
+models/         # GGUF model storage (downloaded by setup.py)
+references/     # Prompt strategy docs and notes
+SKILL.md        # Full agent skill definition
 ```
 
-See `SKILL.md` (coming soon) for the full agent skill definition.
+See `SKILL.md` for the complete agent skill definition, trigger rules, and script reference.
