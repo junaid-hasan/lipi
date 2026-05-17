@@ -10,8 +10,19 @@ import re
 NOOP_SIMILARITY_THRESHOLD = 0.80  # 80% character similarity → flagged
 
 
-def validate_translation(source: str, translated: str) -> dict:
+def validate_translation(
+    source: str,
+    translated: str,
+    *,
+    check_noop: bool = True,
+) -> dict:
     """Check structural integrity of *translated* against *source*.
+
+    Parameters
+    ----------
+    check_noop:
+        When False, skip the no-op (untranslated) similarity check.
+        Should be False when source == target (translation skipped).
 
     Returns:
         ``{valid: bool, failures: [str], warnings: [str]}``
@@ -32,7 +43,8 @@ def validate_translation(source: str, translated: str) -> dict:
     _check_image_refs(source, translated, failures)
 
     # 5. No-op detection: did the model actually translate?
-    _check_noop(source, translated, warnings)
+    if check_noop:
+        _check_noop(source, translated, warnings)
 
     return {
         "valid": len(failures) == 0,

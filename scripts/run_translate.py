@@ -585,7 +585,7 @@ def run_translate_pipeline(
                 page_num = int(img_path.stem.split("_")[-1]) if "_" in img_path.stem else 0
                 validation_pages.append({
                     "page": page_num if page_num else len(validation_pages) + 1,
-                    "status": "ok",
+                    "status": "skipped",
                     "attempts": 0,
                     "warnings": [],
                 })
@@ -609,6 +609,7 @@ def run_translate_pipeline(
                         host=host,
                         max_tokens=max_tokens,
                         source_language=resolved_source,
+                        target_language=resolved_target,
                     )
                 except Exception as exc:
                     translated = f"[TRANSLATION FAILED: {exc}]"
@@ -616,8 +617,12 @@ def run_translate_pipeline(
                     warnings.append(str(exc))
                     attempts = 3
 
-                # Validate
-                validation = validate_translation(page_md, translated)
+                # Validate (skip noop check when source==target, which is already handled above)
+                validation = validate_translation(
+                    page_md,
+                    translated,
+                    check_noop=(resolved_source.lower() != resolved_target.lower()),
+                )
                 if not validation["valid"]:
                     status = "retried" if attempts < 3 else "failed"
                     warnings.extend(validation["failures"])
@@ -658,13 +663,19 @@ def run_translate_pipeline(
 
         # 7. Validation report
         ok_count = sum(1 for p in validation_pages if p["status"] == "ok")
+        skipped_count = sum(1 for p in validation_pages if p["status"] == "skipped")
         retried_count = sum(1 for p in validation_pages if p["status"] == "retried")
         failed_count = sum(1 for p in validation_pages if p["status"] == "failed")
         report = {
             "language_detected": resolved_source,
             "target_language": resolved_target,
             "pages": validation_pages,
-            "summary": {"ok": ok_count, "retried": retried_count, "failed": failed_count},
+            "summary": {
+                "ok": ok_count,
+                "skipped": skipped_count,
+                "retried": retried_count,
+                "failed": failed_count,
+            },
         }
         (out / "validation_report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
 
@@ -825,10 +836,11 @@ def main() -> None:
         auto_start_server=not args.no_auto_start,
     )
 
-    print(f"\nDone. Language: {result['language']}")
+    print(f"\nDone. Language detected: {result['language']}")
+    print(f"Translation target: {result['report'].get('target_language', 'English')}")
     print(f"Output: {result['output_dir']}/")
     summary = result["report"]["summary"]
-    print(f"Pages: {summary['ok']} ok, {summary['retried']} retried, {summary['failed']} failed")
+    print(f"Pages: {summary.get('ok', 0)} ok, {summary.get('skipped', 0)} skipped, {summary.get('retried', 0)} retried, {summary.get('failed', 0)} failed")
     if result.get("html"):
         print("  HTML    :")
         for path in result["html"]:

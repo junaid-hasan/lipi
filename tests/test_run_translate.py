@@ -268,9 +268,9 @@ def test_source_equals_target_skips_translation(tmp_path: Path) -> None:
     report = json.loads(report_path.read_text())
     assert report["language_detected"] == "french"
     assert report["target_language"] == "French"
-    # Pages should be marked ok (skipped)
+    # Pages should be marked skipped
     for page in report["pages"]:
-        assert page["status"] == "ok"
+        assert page["status"] == "skipped"
 
 
 # ============================================================================

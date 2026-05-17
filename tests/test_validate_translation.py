@@ -204,3 +204,31 @@ def test_noop_similarity_exactly_80_pct_flagged() -> None:
     translated = "aaaaabcccc"
     result = validate_translation(source, translated)
     assert result["valid"] is True  # No structural issues
+
+
+# ============================================================================
+# No-op check guard (issue 032)
+# ============================================================================
+
+def test_noop_check_skipped_when_disabled() -> None:
+    """When check_noop=False, no noop warning is generated even for identical text."""
+    from validate_translation import validate_translation
+
+    source = "This is the exact same text that would normally trigger noop."
+    translated = source  # Identical - would normally be flagged
+    result = validate_translation(source, translated, check_noop=False)
+    assert result["valid"] is True
+    noop_warnings = [w for w in result["warnings"] if "untranslated" in w]
+    assert len(noop_warnings) == 0
+
+
+def test_noop_check_runs_when_enabled() -> None:
+    """When check_noop=True (default), identical text does trigger noop warning."""
+    from validate_translation import validate_translation
+
+    source = "This is identical source and translation text here."
+    translated = source
+    result = validate_translation(source, translated)
+    assert result["valid"] is True
+    noop_warnings = [w for w in result["warnings"] if "untranslated" in w]
+    assert len(noop_warnings) == 1
