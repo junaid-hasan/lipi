@@ -26,15 +26,19 @@ document.addEventListener("DOMContentLoaded", function() {
             el.textContent = "[math error]";
         }
     });
-    // Also auto-render any \( \) or $$ $$ in the body (from raw HTML blocks etc.)
+    // Also auto-render any \( \), $$ $$, and $ $ in the body (from raw HTML blocks etc.)
     renderMathInElement(document.body, {
         delimiters: [
             {left: "\\[", right: "\\]", display: true},
-            {left: "$$", right: "$$", display: true}
+            {left: "$$", right: "$$", display: true},
+            {left: "$", right: "$", display: false}
         ]
     });
 });
 </script>
+<noscript>
+  <style>.math { color: #c44; } .math::after { content: " [KaTeX requires JavaScript]"; }</style>
+</noscript>
 
 $if(css)$
 <link rel="stylesheet" href="$css$">
