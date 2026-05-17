@@ -199,7 +199,9 @@ def test_run_ocr_pipeline_live(tmp_path: Path) -> None:
     rendered = result["rendered_md"].read_text()
     assert "## page_0001.png" in rendered
 
-    html = result["html"].read_text()
+    if not result.get("html"):
+        pytest.skip("HTML renderer not available")
+    html = result["html"][0].read_text()
     assert "<html" in html.lower() or "<!doctype" in html.lower()
 
 
@@ -214,7 +216,7 @@ def test_run_translate_pipeline_live(tmp_path: Path) -> None:
         dpi=100,
         host=HOST,
         max_tokens=512,
-        language="english",
+        source_language="english",
     )
 
     assert (tmp_path / "output" / "abks.ocr.raw.md").exists()

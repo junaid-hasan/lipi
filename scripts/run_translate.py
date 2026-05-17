@@ -322,7 +322,8 @@ def run_translate_pipeline(
     dpi: int = 150,
     host: str = "http://127.0.0.1:8080",
     max_tokens: int = 2048,
-    language: str | None = None,
+    source_language: str | None = None,
+    target_language: str | None = None,
     render_overlay: bool = False,
     ocr_fn: Callable[..., str] | None = None,
     translate_fn: Callable[..., str] | None = None,
@@ -334,8 +335,10 @@ def run_translate_pipeline(
 
     Parameters
     ----------
-    language:
+    source_language:
         Force source language (skips auto-detection).
+    target_language:
+        Target language for translation (defaults to config preferred_language or English).
     ocr_fn:
         Custom OCR function for testing.
     translate_fn:
@@ -406,9 +409,9 @@ def run_translate_pipeline(
         raw_md = "\n\n".join(raw_parts)
         (out / f"{stem}.ocr.raw.md").write_text(raw_md, encoding="utf-8")
 
-        # 3. Detect language (if not forced)
-        detected = language or "unknown"
-        if not language:
+        # 3. Resolve source and target languages
+        resolved_source = source_language.lower() if source_language else "unknown"
+        if not source_language:
             from language_sampler import sample_pages_for_language_detection
 
             pages = _split_pages(raw_md)
@@ -417,15 +420,23 @@ def run_translate_pipeline(
             # Validate against the known detectable names
             config = _load_language_config()
             detectable_lower = [n.lower() for n in config["detectable_names"]]
-            if detected not in detectable_lower:
-                detected = "unknown"
+            if detected in detectable_lower:
+                resolved_source = detected
+
+        # Resolve target language
+        resolved_target = target_language
+        if not resolved_target:
+            config = _load_language_config()
+            resolved_target = config["preferred_language"]
+        if not resolved_target:
+            resolved_target = "English"
 
         # 4. Translate each page
         translated_parts: list[str] = []
         validation_pages: list[dict] = []
         translated_raw: str
 
-        if detected == "unknown":
+        if resolved_source == "unknown":
             for img_path in page_images:
                 page_num = int(img_path.stem.split("_")[-1]) if "_" in img_path.stem else 0
                 page_name = img_path.name
@@ -439,7 +450,7 @@ def run_translate_pipeline(
                     "warnings": ["language not supported"],
                 })
             translated_raw = "\n\n".join(translated_parts)
-        elif detected == "english":
+        elif resolved_source.lower() == resolved_target.lower():
             translated_raw = raw_md
             for img_path in page_images:
                 page_num = int(img_path.stem.split("_")[-1]) if "_" in img_path.stem else 0
@@ -468,7 +479,7 @@ def run_translate_pipeline(
                         page_md,
                         host=host,
                         max_tokens=max_tokens,
-                        source_language=detected,
+                        source_language=resolved_source,
                     )
                 except Exception as exc:
                     translated = f"[TRANSLATION FAILED: {exc}]"
@@ -521,7 +532,8 @@ def run_translate_pipeline(
         retried_count = sum(1 for p in validation_pages if p["status"] == "retried")
         failed_count = sum(1 for p in validation_pages if p["status"] == "failed")
         report = {
-            "language_detected": detected,
+            "language_detected": resolved_source,
+            "target_language": resolved_target,
             "pages": validation_pages,
             "summary": {"ok": ok_count, "retried": retried_count, "failed": failed_count},
         }
@@ -533,7 +545,7 @@ def run_translate_pipeline(
 
         return {
             "output_dir": str(out),
-            "language": detected,
+            "language": resolved_source,
             "report": report,
             "ocr_md": str(ocr_md_path),
             "translated_md": str(translated_md_path),
@@ -645,13 +657,30 @@ def main() -> None:
     parser.add_argument("--output-dir", "-o", default="output", help="Output directory.")
     parser.add_argument("--host", default="http://127.0.0.1:8080", help="llama-server base URL.")
     parser.add_argument("--pages", help="Page range, e.g. '1-5'.")
-    parser.add_argument("--language", help="Force source language (skip detection).")
+    parser.add_argument("--source-language", default=None, help="Force source language (skip detection, e.g. 'French', 'fr').")
+    parser.add_argument("--target-language", default=None, help="Target language for translation (e.g. 'Chinese', 'ja').")
     parser.add_argument("--max-tokens", type=int, default=2048)
     parser.add_argument("--dpi", type=int, default=150)
     parser.add_argument("--render-overlay", action="store_true")
     parser.add_argument("--no-html", action="store_true", help="Skip HTML rendering.")
     parser.add_argument("--no-auto-start", action="store_true", help="Do not auto-start llama-server.")
     args = parser.parse_args()
+
+    # Normalize language flags
+    src = None
+    tgt = None
+    if args.source_language:
+        try:
+            src = normalize_language(args.source_language)
+        except ValueError as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            sys.exit(1)
+    if args.target_language:
+        try:
+            tgt = normalize_language(args.target_language)
+        except ValueError as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            sys.exit(1)
 
     result = run_translate_pipeline(
         args.pdf,
@@ -660,7 +689,8 @@ def main() -> None:
         dpi=args.dpi,
         host=args.host,
         max_tokens=args.max_tokens,
-        language=args.language,
+        source_language=src,
+        target_language=tgt,
         render_overlay=args.render_overlay,
         render_html=not args.no_html,
         auto_start_server=not args.no_auto_start,

@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import sys
 from pathlib import Path
@@ -16,11 +17,14 @@ from validate_translation import validate_translation
 # Constants / defaults
 # ---------------------------------------------------------------------------
 
+SKILL_ROOT = Path(__file__).resolve().parents[1]
+PROMPTS_PATH = SKILL_ROOT / "prompts" / "translation.json"
+
 DEFAULT_HOST = "http://127.0.0.1:8080"
 DEFAULT_MODEL = "TRANSLATION"
 DEFAULT_MAX_TOKENS = 2048
 
-DEFAULT_PROMPT = """\
+DEFAULT_PROMPT_FALLBACK = """\
 You are a translator. The source text is in {language}. Translate the following text to English.
 
 Rules:
@@ -31,10 +35,42 @@ Rules:
 - Do NOT modify any structural markup, math expressions, or separators.
 - Output markdown only, no explanations or meta-commentary."""
 
+RETRY_PROMPTS_FALLBACK = [
+    DEFAULT_PROMPT_FALLBACK + "\n\nEnsure structural integrity.",
+    DEFAULT_PROMPT_FALLBACK + "\n\nCRITICAL: Do NOT modify any math ($, $$), HTML tags (<table>, <tr>, <td>), or separators (---).",
+    DEFAULT_PROMPT_FALLBACK + "\n\nWARNING: The previous translation corrupted document structure. Preserve ALL markup exactly. Only translate natural language words.",
+]
+
+
+def _load_prompt_templates() -> dict[str, str]:
+    if not PROMPTS_PATH.is_file():
+        return {}
+    try:
+        data = json.loads(PROMPTS_PATH.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            raise ValueError("Prompt file must contain a JSON object.")
+        return data
+    except Exception as exc:
+        print(
+            f"Warning: failed to load prompts from {PROMPTS_PATH} ({exc}); using defaults.",
+            file=sys.stderr,
+        )
+        return {}
+
+
+def _pick_prompt(data: dict[str, str], key: str, fallback: str) -> str:
+    value = data.get(key)
+    if isinstance(value, str) and value.strip():
+        return value
+    return fallback
+
+
+_PROMPTS = _load_prompt_templates()
+DEFAULT_PROMPT = _pick_prompt(_PROMPTS, "default", DEFAULT_PROMPT_FALLBACK)
 RETRY_PROMPTS = [
-    DEFAULT_PROMPT + "\n\nEnsure structural integrity.",
-    DEFAULT_PROMPT + "\n\nCRITICAL: Do NOT modify any math ($, $$), HTML tags (<table>, <tr>, <td>), or separators (---).",
-    DEFAULT_PROMPT + "\n\nWARNING: The previous translation corrupted document structure. Preserve ALL markup exactly. Only translate natural language words.",
+    _pick_prompt(_PROMPTS, "retry_1", RETRY_PROMPTS_FALLBACK[0]),
+    _pick_prompt(_PROMPTS, "retry_2", RETRY_PROMPTS_FALLBACK[1]),
+    _pick_prompt(_PROMPTS, "retry_3", RETRY_PROMPTS_FALLBACK[2]),
 ]
 
 # ---------------------------------------------------------------------------
@@ -200,8 +236,9 @@ def translate_page_body(
     max_tokens: int = DEFAULT_MAX_TOKENS,
     on_chunk: Callable[[str], None] | None = None,
     source_language: str | None = None,
+    target_language: str | None = None,
 ) -> str:
-    """Translate a single page's body (with bbox refs) to English.
+    """Translate a single page's body (with bbox refs) to the target language.
 
     Bbox references are extracted, the text is translated, then bboxes
     are re-interleaved at their original positions.  Up to 3 retries
@@ -213,6 +250,9 @@ def translate_page_body(
         The detected source language (e.g. ``"latin"``, ``"french"``).
         When ``"english"``, translation is skipped and the input is
         returned as-is.  Injected into the prompt template.
+    target_language:
+        The target language for translation (e.g. ``"Chinese"``).
+        Defaults to English.  Injected into the prompt template.
     """
     # Skip translation for English source text
     if source_language and source_language.lower() == "english":
@@ -273,8 +313,9 @@ def translate_markdown(
     max_tokens: int = DEFAULT_MAX_TOKENS,
     on_chunk: Callable[[str], None] | None = None,
     source_language: str | None = None,
+    target_language: str | None = None,
 ) -> str:
-    """Translate each page in *markdown* to English, preserving markers.
+    """Translate each page in *markdown* to the target language, preserving markers.
 
     Pages are identified by ``## page_NNNN.png`` headers.
     """
@@ -300,6 +341,7 @@ def translate_markdown(
             max_tokens=max_tokens,
             on_chunk=on_chunk,
             source_language=source_language,
+            target_language=target_language,
         )
         output.append(translated_body)
 
@@ -321,6 +363,7 @@ def main() -> None:
     parser.add_argument("--model", default=DEFAULT_MODEL, help="Model alias.")
     parser.add_argument("--max-tokens", type=int, default=DEFAULT_MAX_TOKENS)
     parser.add_argument("--source-language", default=None, help="Source language (e.g. latin, french). English skips translation.")
+    parser.add_argument("--target-language", default=None, help="Target language for translation (e.g. Chinese, ja).")
     parser.add_argument("--output", "-o", default=None, help="Output file (default: stdout).")
     args = parser.parse_args()
 
@@ -331,6 +374,7 @@ def main() -> None:
         model=args.model,
         max_tokens=args.max_tokens,
         source_language=args.source_language,
+        target_language=args.target_language,
     )
 
     if args.output:

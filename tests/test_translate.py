@@ -195,7 +195,7 @@ def test_translate_markdown_passes_language() -> None:
     captured_languages = []
 
     def mock_translate_page(source_body, *, host, model, max_tokens, on_chunk=None,
-                           source_language=None):
+                           source_language=None, target_language=None):
         captured_languages.append(source_language)
         return source_body  # echo
 
