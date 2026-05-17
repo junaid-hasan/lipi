@@ -203,3 +203,16 @@ body {
 #theme-toggle:hover {
   opacity: 1;
 }
+
+/* Translation metadata footer (issue 034) */
+.translation-footer {
+  margin-top: 2.5rem;
+  padding: 0.75rem 1rem;
+  border-top: 1px solid var(--border-color, #ccc);
+  font-size: 0.85rem;
+  color: var(--text-muted, #666);
+}
+
+.translation-footer p {
+  margin: 0;
+}

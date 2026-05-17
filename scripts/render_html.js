@@ -67,6 +67,21 @@ if (!inputFile) {
 
 const markdown = readFileSync(inputFile, "utf-8");
 
+// ---------------------------------------------------------------------------
+// Extract translation footer (issue 034)
+// ---------------------------------------------------------------------------
+
+const FOOTER_FENCE_RE = /<!-- translation-footer -->\n([\s\S]*?)\n<!-- \/translation-footer -->/;
+const footerMatch = markdown.match(FOOTER_FENCE_RE);
+let footerBody = null;
+let cleanMarkdown = markdown;
+
+if (footerMatch) {
+  footerBody = footerMatch[1].trim();
+  // Remove the footer fence block from markdown
+  cleanMarkdown = markdown.replace(FOOTER_FENCE_RE, "").trim();
+}
+
 const processor = unified()
   .use(remarkParse)
   .use(remarkGfm)
@@ -82,7 +97,7 @@ const processor = unified()
 // Split by page label divs and render each body independently.
 // Pattern: <div class="page-label">Page N</div>\n\n
 const PAGE_DIV_RE = /(<div class="page-label">Page \d+<\/div>\n\n)/g;
-const segments = markdown.split(PAGE_DIV_RE);
+const segments = cleanMarkdown.split(PAGE_DIV_RE);
 
 // segments[0] is preamble (if any). After that: label, body, label, body, ...
 const renderedParts = [];
@@ -101,6 +116,11 @@ for (let i = 1; i < segments.length; i += 2) {
 }
 
 const bodyContent = renderedParts.join("");
+
+// Footer div (if extracted from markdown)
+const footerHtml = footerBody
+  ? `\n<div class="translation-footer"><p>${footerBody}</p></div>\n`
+  : "";
 
 // ---------------------------------------------------------------------------
 // Build standalone HTML document
@@ -158,7 +178,7 @@ ${css}
 </head>
 <body>
 <div class="paper">
-${bodyContent}
+${bodyContent}${footerHtml}
 </div>
 ${toggleHtml}
 </body>
