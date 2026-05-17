@@ -28,14 +28,14 @@ _PANDOC = shutil.which("pandoc")
 # Pre-processing: strip / convert page markers
 # ---------------------------------------------------------------------------
 
-_PAGE_MARKER_RE = re.compile(r"^## (page_\d+)\.png\s*$", re.MULTILINE)
+_PAGE_MARKER_RE = re.compile(r"^## (page_\d+)\.png[ \t]*\n?", re.MULTILINE)
 
 
 def _preprocess_markdown(md: str) -> str:
     """Replace ## page_NNNN.png with <div class="page-label">Page NNNN</div>."""
     def _replacer(m: re.Match) -> str:
         num = int(m.group(1).split("_")[-1])
-        return f'<div class="page-label">Page {num}</div>'
+        return f'<div class="page-label">Page {num}</div>\n\n'
     return _PAGE_MARKER_RE.sub(_replacer, md)
 
 
