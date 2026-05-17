@@ -14,60 +14,80 @@ sys.path.insert(0, str(SCRIPTS))
 # Bbox splitting / interleaving (pure functions, no server needed)
 # ============================================================================
 
-def test_split_preserve_bboxes_no_bbox() -> None:
-    from translate import _split_preserve_bboxes
+def test_split_bbox_segments_no_bbox() -> None:
+    from translate import _split_bbox_segments
 
-    text_segs, bboxes = _split_preserve_bboxes("Hello world.")
+    text_segs, bbox_lines = _split_bbox_segments("Hello world.")
     assert text_segs == ["Hello world."]
-    assert bboxes == [""]
+    assert bbox_lines == []
 
 
-def test_split_preserve_bboxes_one_bbox() -> None:
-    from translate import _split_preserve_bboxes
+def test_split_bbox_segments_one_bbox() -> None:
+    from translate import _split_bbox_segments
 
-    body = "Some text ![image](image_1.png) more text"
-    text_segs, bboxes = _split_preserve_bboxes(body)
-    assert len(text_segs) >= 2
-    assert "Some text " in text_segs
-    assert " more text" in "".join(text_segs)
-    assert "![image](image_1.png)" in bboxes
+    body = "Some text ![image](image_1.png)100,200,300,400 more text"
+    text_segs, bbox_lines = _split_bbox_segments(body)
+    assert len(text_segs) == 2
+    assert "Some text " in text_segs[0]
+    assert " more text" in text_segs[1]
+    assert "![image](image_1.png)100,200,300,400" in bbox_lines
 
 
-def test_split_preserve_bboxes_multiple_bboxes() -> None:
-    from translate import _split_preserve_bboxes
+def test_split_bbox_segments_multiple_bboxes() -> None:
+    from translate import _split_bbox_segments
 
-    body = "A ![image](image_1.png) B ![image](image_2.png) C"
-    text_segs, bboxes = _split_preserve_bboxes(body)
+    body = "A ![image](image_1.png)10,20,30,40 B ![image](image_2.png)50,60,70,80 C"
+    text_segs, bbox_lines = _split_bbox_segments(body)
     assert text_segs == ["A ", " B ", " C"]
-    assert bboxes == ["![image](image_1.png)", "![image](image_2.png)", ""]
+    assert bbox_lines == ["![image](image_1.png)10,20,30,40", "![image](image_2.png)50,60,70,80"]
 
 
-def test_split_preserve_bboxes_bbox_at_start() -> None:
-    from translate import _split_preserve_bboxes
+def test_split_bbox_segments_bbox_at_start() -> None:
+    from translate import _split_bbox_segments
 
-    body = "![image](image_1.png) text"
-    text_segs, bboxes = _split_preserve_bboxes(body)
+    body = "![image](image_1.png)100,100,500,500 text"
+    text_segs, bbox_lines = _split_bbox_segments(body)
     assert text_segs[0] == ""
-    assert text_segs[1] == " text"
-    assert bboxes[0] == "![image](image_1.png)"
+    assert " text" in text_segs[1]
+    assert len(bbox_lines) == 1
 
 
-def test_split_preserve_bboxes_bbox_at_end() -> None:
-    from translate import _split_preserve_bboxes
+def test_split_bbox_segments_bbox_at_end() -> None:
+    from translate import _split_bbox_segments
 
-    body = "text ![image](image_1.png)"
-    text_segs, bboxes = _split_preserve_bboxes(body)
-    assert "text " in text_segs
-    assert "![image](image_1.png)" in bboxes
+    body = "text ![image](image_1.png)100,100,500,500"
+    text_segs, bbox_lines = _split_bbox_segments(body)
+    assert "text " in text_segs[0]
+    assert text_segs[-1] == ""
+    assert len(bbox_lines) == 1
 
 
-def test_interleave_roundtrip() -> None:
-    from translate import _split_preserve_bboxes, _interleave
+def test_interleave_with_bboxes_preserved() -> None:
+    from translate import _interleave_with_bboxes
 
-    original = "A ![image](image_1.png) B ![image](image_2.png) C"
-    text_segs, bboxes = _split_preserve_bboxes(original)
-    result = _interleave(text_segs, bboxes)
-    assert result == original
+    # Model preserved all --- separators
+    translated = "Hello\n\n---\n\nWorld"
+    bbox_lines = ["![image](image_1.png)100,100,500,500"]
+    result = _interleave_with_bboxes(translated, bbox_lines)
+    assert "Hello" in result
+    assert "![image](image_1.png)100,100,500,500" in result
+    assert "World" in result
+    # Bbox should be between Hello and World
+    assert result.index("Hello") < result.index("![image]") < result.index("World")
+
+
+def test_interleave_with_bboxes_fallback() -> None:
+    from translate import _interleave_with_bboxes
+
+    # Model didn't preserve separator — fallback to append
+    translated = "Hello World"
+    bbox_lines = ["![image](image_1.png)10,20,30,40", "![image](image_2.png)50,60,70,80"]
+    result = _interleave_with_bboxes(translated, bbox_lines)
+    assert "Hello World" in result
+    assert "![image](image_1.png)" in result
+    assert "![image](image_2.png)" in result
+    # Bboxes should be at the bottom
+    assert result.index("![image]") > result.index("Hello")
 
 
 # ============================================================================
@@ -90,9 +110,10 @@ def test_translate_page_body_preserves_bboxes():
             payload = json.loads(body)
             user_content = payload["messages"][1]["content"]
 
-            # Echo back: just return the user content split by --- reversed
-            parts = user_content.split("---")
-            response_text = "---".join(p.strip()[::-1] for p in parts)  # reverse each segment
+            # Echo back: split by --- (the segment separator) and reverse each part
+            sep = "\n\n---\n\n"
+            parts = user_content.split(sep)
+            response_text = sep.join(p.strip()[::-1] for p in parts if p.strip())
 
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
@@ -108,7 +129,7 @@ def test_translate_page_body_preserves_bboxes():
     thread.start()
 
     try:
-        source = "Hello ![image](image_1.png) world ![image](image_2.png) end"
+        source = "Hello ![image](image_1.png)100,200,300,400 world ![image](image_2.png)50,60,70,80 end"
         result = translate_page_body(
             source,
             host=f"http://127.0.0.1:{server.server_port}",

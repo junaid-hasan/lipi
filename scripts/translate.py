@@ -39,52 +39,67 @@ RETRY_PROMPTS = [
 
 # ---------------------------------------------------------------------------
 # Bbox-aware text splitting / interleaving
+# Ported from tools/amsart-markdown-viewer/src/translation/runPostOcrTranslation.ts
 # ---------------------------------------------------------------------------
 
-_IMG_REF_RE = re.compile(r"!\[image\]\((image_\d+\.png)\)")
+# Matches ![image](image_N.png) with optional trailing coords
+_IMAGE_REF_PATTERN = re.compile(r"!\[image\]\([^)]+\)(?:\s*\d+(?:,\d+){3})?")
+
+# Separator joining text segments. The model is instructed to preserve ---.
+SEGMENT_SEPARATOR = "\n\n---\n\n"
 
 
-def _split_preserve_bboxes(body: str) -> tuple[list[str], list[str]]:
-    """Split *body* around bbox references.  Returns (text_segments, bboxes).
+def _split_bbox_segments(body: str) -> tuple[list[str], list[str]]:
+    """Split body at image references. Returns (text_segments, bbox_lines).
 
-    ``text_segments`` are the text portions between bbox references.
-    ``bboxes`` are the full ``![image](image_N.png)`` strings in order.
-    The two lists have the same length (bboxes may be empty strings when a
-    segment doesn't end with a bbox, or text segments may be empty when a
-    bbox appears at the start).
+    Image refs are stripped completely — both the ![image](...) marker
+    and any trailing bbox coordinates. Only clean text goes to translation.
     """
-    parts = _IMG_REF_RE.split(body)
-    # parts alternates: text, ref, text, ref, ...
-    text_segments: list[str] = []
-    bboxes: list[str] = []
+    segments: list[str] = []
+    bbox_lines: list[str] = []
+    last_index = 0
 
-    for i, part in enumerate(parts):
-        if i % 2 == 0:
-            text_segments.append(part)
-        else:
-            bboxes.append(f"![image]({part})")
+    for m in _IMAGE_REF_PATTERN.finditer(body):
+        segments.append(body[last_index:m.start()])
+        bbox_lines.append(m.group(0))
+        last_index = m.end()
 
-    # Ensure same length (text_segments may have one extra at the end)
-    while len(bboxes) < len(text_segments):
-        bboxes.append("")
-    while len(text_segments) > len(bboxes):
-        # Extra text segment at end without trailing bbox — pad bboxes
-        bboxes.append("")
-
-    return text_segments, bboxes
+    segments.append(body[last_index:])
+    return segments, bbox_lines
 
 
-def _interleave(text_segments: list[str], bboxes: list[str]) -> str:
-    """Recombine text segments and bbox references into a page body."""
-    result: list[str] = []
-    for txt, bbox in zip(text_segments, bboxes):
-        result.append(txt)
-        if bbox:
-            result.append(bbox)
-    # If there's an extra trailing text segment
-    if len(text_segments) > len(bboxes):
-        result.append(text_segments[-1])
-    return "".join(result)
+def _join_segments_for_translation(segments: list[str]) -> str:
+    """Join text segments with --- separator for translation."""
+    return SEGMENT_SEPARATOR.join(s for s in segments if s.strip())
+
+
+def _interleave_with_bboxes(translated_joined: str, bbox_lines: list[str]) -> str:
+    """Re-interleave bbox refs at their original positions after translation.
+
+    If the model preserved all --- separators, bboxes go back inline.
+    If segment count doesn't match, fallback: append all bboxes at the bottom.
+    """
+    if not bbox_lines:
+        return translated_joined
+
+    translated_segments = translated_joined.split(SEGMENT_SEPARATOR)
+
+    if len(translated_segments) == len(bbox_lines) + 1:
+        # All separators preserved — interleave correctly
+        parts: list[str] = []
+        for i in range(len(bbox_lines)):
+            seg = translated_segments[i].strip()
+            if seg:
+                parts.append(seg)
+            parts.append(bbox_lines[i])
+        last_seg = translated_segments[-1].strip()
+        if last_seg:
+            parts.append(last_seg)
+        return "\n\n".join(parts)
+
+    # Fallback: append all bboxes at the bottom
+    trimmed = translated_joined.strip()
+    return trimmed + "\n\n" + "\n".join(bbox_lines)
 
 
 # ---------------------------------------------------------------------------
@@ -191,14 +206,11 @@ def translate_page_body(
     are re-interleaved at their original positions.  Up to 3 retries
     with escalating prompts if structural validation fails.
     """
-    text_segments, bboxes = _split_preserve_bboxes(source_body)
-    # Join non-empty text segments with --- separator
-    to_translate = "\n---\n".join(s for s in text_segments if s.strip())
+    segments, bbox_lines = _split_bbox_segments(source_body)
+    to_translate = _join_segments_for_translation(segments)
 
     if not to_translate.strip():
-        return _interleave(text_segments, bboxes)  # nothing to translate
-
-    last_error: Exception | None = None
+        return source_body  # nothing to translate, return as-is
 
     for attempt in range(4):  # 1 initial + 3 retries
         prompt = RETRY_PROMPTS[attempt] if attempt > 0 else DEFAULT_PROMPT
@@ -215,27 +227,9 @@ def translate_page_body(
         except Exception as exc:
             if attempt == 3:
                 raise
-            last_error = exc
             continue
 
-        # Re-interleave: split translated on ---, then reassemble
-        t_parts = translated.split("---")
-
-        # Pad or trim to match non-empty text segments count
-        non_empty = [s for s in text_segments if s.strip()]
-        while len(t_parts) < len(non_empty):
-            t_parts.append("")
-        t_parts = t_parts[: len(non_empty)]
-
-        # Map back to original segments
-        seg_idx = 0
-        filled = list(text_segments)
-        for i, s in enumerate(filled):
-            if s.strip():
-                filled[i] = t_parts[seg_idx].strip()
-                seg_idx += 1
-
-        result = _interleave(filled, bboxes)
+        result = _interleave_with_bboxes(translated, bbox_lines)
 
         # Validate structural integrity
         validation = validate_translation(source_body, result)
