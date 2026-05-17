@@ -1,0 +1,25 @@
+# Downloaded GGUF models
+models/*.gguf
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.egg-info/
+
+# Node
+node_modules/
+
+# OS
+.DS_Store
+
+# Secrets
+.env
+
+# Output directories
+*.assets/
+*.pages/
+
+# IDE
+.vscode/
+.idea/
