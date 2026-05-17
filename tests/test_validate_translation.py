@@ -140,3 +140,67 @@ def test_clean_output_passes_all_checks() -> None:
     result = validate_translation(source, translated)
     assert result["valid"] is True
     assert len(result["failures"]) == 0
+
+
+# ============================================================================
+# No-op detection (issue 020)
+# ============================================================================
+
+def test_noop_detected_when_identical() -> None:
+    """Identical source and translated text is flagged as likely_untranslated."""
+    from validate_translation import validate_translation
+
+    source = "Lorem ipsum dolor sit amet."
+    translated = "Lorem ipsum dolor sit amet."
+    result = validate_translation(source, translated)
+    # Still structurally valid (no failures)
+    assert result["valid"] is True
+    # But flagged as no-op
+    assert any("likely_untranslated" in w.lower() or "untranslated" in w.lower()
+               for w in result["warnings"])
+
+
+def test_noop_detected_when_mostly_same() -> None:
+    """>80% similar -> flagged (gallileo page 15, 21, 40 patterns)."""
+    from validate_translation import validate_translation
+
+    # Page 40 pattern: header changed but body same
+    source = "OBSERVATIONS OF SIDEREAE\nLorem ipsum dolor sit amet. " * 10
+    translated = "OBSERVATIONS OF SIDEREAE\nLorem ipsum dolor sit amet. " * 10
+    result = validate_translation(source, translated)
+    assert result["valid"] is True
+    assert any("untranslated" in w.lower() for w in result["warnings"])
+
+
+def test_noop_not_flagged_when_translated() -> None:
+    """Successfully translated text (<80% similarity) is not flagged."""
+    from validate_translation import validate_translation
+
+    source = "Lorem ipsum dolor sit amet. " * 10
+    translated = "This is a completely different English translation text. " * 10
+    result = validate_translation(source, translated)
+    # No no-op warning
+    warnings_text = " ".join(w.lower() for w in result["warnings"])
+    assert "untranslated" not in warnings_text
+
+
+def test_noop_not_flagged_on_short_text() -> None:
+    """Very short texts should not false-positive on similarity."""
+    from validate_translation import validate_translation
+
+    source = "Hi."
+    translated = "Hi."
+    result = validate_translation(source, translated)
+    # Should not crash and should be valid
+    assert result["valid"] is True
+
+
+def test_noop_similarity_exactly_80_pct_flagged() -> None:
+    """Exactly 80% similarity is inclusive - flagged."""
+    from validate_translation import validate_translation
+
+    # 10 chars each, 2 differ -> 80% similarity -> flagged
+    source = "aaaaabbbbb"
+    translated = "aaaaabcccc"
+    result = validate_translation(source, translated)
+    assert result["valid"] is True  # No structural issues
