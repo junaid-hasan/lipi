@@ -1,0 +1,175 @@
+/* AMSart-inspired stylesheet for Lipi OCR output.
+   Ported from tools/amsart-markdown-viewer/src/styles.css (.paper class).
+*/
+
+/* ===================================================================
+   Font stack
+   =================================================================== */
+
+:root {
+  --serif: "Latin Modern Roman", "Computer Modern Serif", "CMU Serif",
+           "Times New Roman", serif;
+  --mono:  "Latin Modern Mono", "CMU Typewriter Text", "Courier New", monospace;
+
+  --bg:         #fffdf8;
+  --fg:         #111;
+  --border:     #d8d2c8;
+  --shadow:     0 10px 28px rgba(0,0,0,0.12);
+  --code-bg:    #f5f2ea;
+  --code-border:#e1dbcf;
+  --table-border:#d3cdc2;
+  --blockquote-border: #bbb;
+  --page-label: #777;
+}
+
+/* ===================================================================
+   Dark mode
+   =================================================================== */
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg:         #1e1b17;
+    --fg:         #efe7d7;
+    --border:     #4a4237;
+    --shadow:     0 10px 28px rgba(0,0,0,0.4);
+    --code-bg:    #2a2722;
+    --code-border:#4a4237;
+    --table-border:#4a4237;
+    --blockquote-border: #666;
+    --page-label: #999;
+  }
+}
+
+.dark {
+  --bg:         #1e1b17;
+  --fg:         #efe7d7;
+  --border:     #4a4237;
+  --shadow:     0 10px 28px rgba(0,0,0,0.4);
+  --code-bg:    #2a2722;
+  --code-border:#4a4237;
+  --table-border:#4a4237;
+  --blockquote-border: #666;
+  --page-label: #999;
+}
+
+/* ===================================================================
+   Base
+   =================================================================== */
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 2rem 1rem;
+  background: #e9e5dd;
+  color: var(--fg);
+  font-family: var(--serif);
+}
+
+@media (prefers-color-scheme: dark) {
+  body { background: #181510; }
+}
+.dark body, body.dark { background: #181510; }
+
+/* ===================================================================
+   Paper container
+   =================================================================== */
+
+.paper {
+  width: min(100%, 56rem);
+  margin: 0 auto;
+  padding: 1rem 1.6rem 1.2rem;
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  font-family: var(--serif);
+  font-size: 17px;
+  line-height: 1.44;
+}
+
+.paper h1 {
+  margin: 0.15em 0 0.8em;
+  text-align: center;
+  font-size: 1.45rem;
+  text-transform: uppercase;
+}
+
+.paper h2 {
+  margin: 1.15em 0 0.7em;
+  text-align: center;
+  font-variant: small-caps;
+}
+
+.paper h3 {
+  margin: 1em 0 0.5em;
+}
+
+.paper p {
+  margin: 0 0 0.78em;
+  text-align: justify;
+}
+
+.paper p:first-child { text-indent: 0; }
+
+.paper code {
+  font-family: var(--mono);
+}
+
+.paper pre {
+  overflow-x: auto;
+  padding: 0.8em;
+  background: var(--code-bg);
+  border: 1px solid var(--code-border);
+}
+
+.paper blockquote {
+  margin: 0.9em 1.2em;
+  padding-left: 1em;
+  border-left: 2px solid var(--blockquote-border);
+}
+
+.paper table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.paper th, .paper td {
+  border: 1px solid var(--table-border);
+  padding: 0.35em 0.5em;
+}
+
+.paper th {
+  background: var(--code-bg);
+}
+
+.paper tr:nth-child(even) td {
+  background: rgba(0,0,0,0.02);
+}
+
+.paper ul, .paper ol {
+  margin: 0 0 1em 1.4em;
+}
+
+.paper img {
+  max-width: 100%;
+  height: auto;
+}
+
+/* ===================================================================
+   Page label
+   =================================================================== */
+
+.page-label {
+  text-align: center;
+  color: var(--page-label);
+  font-size: 0.84rem;
+  margin-bottom: 1rem;
+  letter-spacing: 0.04em;
+}
+
+/* ===================================================================
+   KaTeX overrides — inherit paper styles
+   =================================================================== */
+
+.paper .katex { font-size: 1.1em; }

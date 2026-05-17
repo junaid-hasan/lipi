@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>$if(title-prefix)$$title-prefix$ – $endif$$pagetitle$</title>
+
+<!-- KaTeX (CDN) — math requires internet.  For offline use, prefer the Node
+     rendering path (scripts/render_html.js) which embeds static KaTeX HTML. -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/katex.min.css"
+      integrity="sha384-90x8GJBDCfqFp6RhoBS6Mh0P+0xELRtaFbW9Z7vO6PUJVsO03XoSHAbx7kCSxNY" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/katex.min.js"
+        integrity="sha384-0W2h5UJbG2Tf+Ra01dZnMqHjCjLslfzQ0BnF7z5ADqMXVtHKjEnFkPhcT2FjN/J" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/contrib/auto-render.min.js"
+        integrity="sha384-+VBxd3r6XgURycqtZ117nYw44OOcIax56Z4dCRWbxyPt0Koah1uHoK0o4+/RRE05" crossorigin="anonymous"
+        onload="renderMathInElement(document.body);"></script>
+
+$if(css)$
+<link rel="stylesheet" href="$css$">
+$endif$
+
+$for(header-includes)$
+$header-includes$
+$endfor$
+</head>
+<body>
+<div class="paper">
+$body$
+</div>
+</body>
+</html>
