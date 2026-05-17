@@ -81,9 +81,8 @@ def _pandoc_render(input_md: Path, output_html: Path) -> None:
     cmd = [
         "pandoc", str(tmp_md),
         "--standalone",
-        "--from", "gfm+raw_html",
+        "--from", "gfm+tex_math_dollars+raw_html",
         "--katex",
-        "--css", str(CSS),
         "--template", str(TEMPLATES / "pandoc.html"),
         "-o", str(output_html),
     ]
