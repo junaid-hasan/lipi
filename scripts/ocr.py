@@ -80,6 +80,7 @@ def ocr_image_with_retry(
     *,
     host: str = DEFAULT_HOST,
     model: str = DEFAULT_MODEL,
+    max_tokens: int = 0,
     on_chunk: Callable[[str], None] | None = None,
     ocr_fn: Callable[..., str] | None = None,
 ) -> str:

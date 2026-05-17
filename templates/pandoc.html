@@ -26,12 +26,12 @@ document.addEventListener("DOMContentLoaded", function() {
             el.textContent = "[math error]";
         }
     });
-    // Also auto-render any \( \), $$ $$, and $ $ in the body (from raw HTML blocks etc.)
+    // Also auto-render any \( \), display and inline math from raw HTML blocks.
     renderMathInElement(document.body, {
         delimiters: [
             {left: "\\[", right: "\\]", display: true},
-            {left: "$$", right: "$$", display: true},
-            {left: "$", right: "$", display: false}
+            {left: "$$$$", right: "$$$$", display: true},
+            {left: "$$", right: "$$", display: false}
         ]
     });
 });
