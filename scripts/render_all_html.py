@@ -42,6 +42,11 @@ def _preprocess_markdown(md: str) -> str:
     return _PAGE_MARKER_RE.sub(_replacer, md)
 
 
+def _preprocess_pandoc(md: str) -> str:
+    """Strip ## page_NNNN.png lines entirely (no page labels in pandoc output)."""
+    return _PAGE_MARKER_RE.sub("", md)
+
+
 # ---------------------------------------------------------------------------
 # Node renderer
 # ---------------------------------------------------------------------------
@@ -76,7 +81,7 @@ def _pandoc_render(input_md: Path, output_html: Path) -> None:
         return
 
     raw = input_md.read_text(encoding="utf-8")
-    processed = _preprocess_markdown(raw)
+    processed = _preprocess_pandoc(raw)
     tmp_md = input_md.with_suffix(".pre.md")
     tmp_md.write_text(processed, encoding="utf-8")
 
