@@ -37,12 +37,12 @@ Do NOT trigger when:
 
 | Dependency | Purpose | How to install |
 |---|---|---|
-| `pdftoppm` (poppler-utils) | PDF → page images | `apt install poppler-utils` / `brew install poppler` |
+| `pypdfium2` (pip) | PDF → page images | `pip install pypdfium2>=4.0.0` |
 | `python` ≥ 3.10 | All Python scripts | Already installed on most systems |
 | `node` ≥ 18 | HTML rendering (remark/rehype pipeline) | `nvm install 18` |
 | `llama-server` | OCR and translation inference | Build from `tools/llama.cpp/` or download prebuilt |
 | GGUF models | ~3 GB total (OCR + translation) | Run `python3 setup.py` |
-| `pip` packages | `pip install -r requirements.txt` | pillow, rich, requests, huggingface_hub |
+| `pip` packages | `pip install -r requirements.txt` | pillow, rich, requests, huggingface_hub, pypdfium2 |
 | `npm` packages | `npm install` | unified, remark-*, rehype-*, katex |
 
 ## Setup procedure

@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""Convert a PDF file or PDF URL to per-page PNG images via pdftoppm."""
+"""Convert a PDF file or PDF URL to per-page PNG images via pypdfium2."""
 
 from __future__ import annotations
 
+import concurrent.futures
 import math
 import os
-import shutil
-import subprocess
-import uuid
+import threading
 from pathlib import Path
+
+import pypdfium2 as pdfium
 
 
 def convert_pdf_to_images(
@@ -52,41 +53,8 @@ def convert_pdf_to_images(
 # internal helpers
 # ---------------------------------------------------------------------------
 
-# pdftoppm uses different extensions than the format flag name.
-_PDFTOPPM_EXT = {"png": "png", "jpeg": "jpg"}
-
 # Use 75% of available cores for parallel rendering.
 _PARALLEL_CPU_FRACTION = 0.75
-
-
-def _split_page_range(
-    first_page: int,
-    last_page: int,
-    *,
-    num_workers: int,
-) -> list[tuple[int, int]]:
-    """Split [first_page, last_page] into *num_workers* contiguous chunks.
-
-    Each chunk is a (first, last) inclusive pair. The last chunk may have
-    more pages if the range doesn't divide evenly.
-    """
-    total = last_page - first_page + 1
-    workers = min(num_workers, total)
-    if workers <= 1:
-        return [(first_page, last_page)]
-
-    base = total // workers
-    remainder = total % workers
-
-    chunks: list[tuple[int, int]] = []
-    start = first_page
-    for i in range(workers):
-        size = base + (1 if i < remainder else 0)
-        end = start + size - 1
-        chunks.append((start, end))
-        start = end + 1
-
-    return chunks
 
 
 def _render_pages(
@@ -98,53 +66,29 @@ def _render_pages(
     dpi: int,
     fmt: str,
 ) -> list[Path]:
-    """Render a range of pages from *pdf* using a single pdftoppm call.
+    """Render a range of pages sequentially using pypdfium2.
 
-    pdftoppm produces ``<root>-<NN>.<ext>`` files (zero-padded to match
-    total page-count width).  We rename them to ``page_NNNN.<ext>`` for a
-    consistent, sortable convention.
+    Each page is rendered directly to its final filename — no temp files,
+    no renames needed.
     """
-    ext = _PDFTOPPM_EXT.get(fmt, fmt)
-    prefix = out_dir / "_tmp_page"
-    cmd = [
-        "pdftoppm",
-        f"-{fmt}",
-        "-r",
-        str(dpi),
-        "-f",
-        str(first_page),
-        "-l",
-        str(last_page),
-        str(pdf),
-        str(prefix),
-    ]
-    subprocess.run(cmd, check=True, capture_output=True, text=True)
-
-    # pdftoppm names use zero-padded numbers matching total page count width.
-    # Rather than guess the width, glob for the files and sort naturally.
-    tmp_files = sorted(
-        out_dir.glob(f"_tmp_page-*.{ext}"),
-        key=lambda p: _extract_page_number(p.name),
-    )
+    scale = dpi / 72.0
+    doc = pdfium.PdfDocument(str(pdf))
 
     images: list[Path] = []
-    for idx, tmp_file in enumerate(tmp_files):
-        page_num = first_page + idx
+    for page_num in range(first_page, last_page + 1):
+        page = doc[page_num - 1]  # pypdfium2 is 0-indexed
+        bitmap = page.render(scale=scale)
+        pil_image = bitmap.to_pil()
+
         final = out_dir / f"page_{page_num:04d}.{fmt}"
-        tmp_file.rename(final)
+        if fmt in ("jpeg", "jpg"):
+            pil_image.save(str(final), format="JPEG")
+        else:
+            pil_image.save(str(final), format="PNG")
         images.append(final)
 
+    doc.close()
     return images
-
-
-def _extract_page_number(filename: str) -> int:
-    """Pull the page number from a pdftoppm filename like '_tmp_page-01.png'."""
-    # filename is e.g. "_tmp_page-01.png" or "_tmp_page-001.png"
-    stem = Path(filename).stem  # _tmp_page-01
-    parts = stem.rsplit("-", 1)
-    if len(parts) == 2:
-        return int(parts[1])
-    return 0
 
 
 def _render_pages_parallel(
@@ -158,109 +102,60 @@ def _render_pages_parallel(
     num_workers: int,
     timeout: int = 600,
 ) -> list[Path]:
-    """Render a range of pages using parallel pdftoppm subprocesses.
+    """Render a range of pages using ThreadPoolExecutor with pypdfium2.
 
-    Splits the page range into *num_workers* chunks and spawns one
-    pdftoppm per chunk with a unique UUID prefix to avoid filename
-    collisions.
+    PDF rendering is serialised behind a lock (pypdfium2's underlying
+    PDFium library is not fully thread-safe for concurrent access to
+    the same file).  Image encoding and I/O run in parallel.
 
     Returns sorted list of output image paths.
     """
-    ext = _PDFTOPPM_EXT.get(fmt, fmt)
-    chunks = _split_page_range(first_page, last_page, num_workers=num_workers)
+    scale = dpi / 72.0
+    pdf_lock = threading.Lock()
 
-    if len(chunks) == 1:
-        # Fallback to sequential for single chunk
-        return _render_pages(pdf, out_dir, first_page, last_page, dpi=dpi, fmt=fmt)
+    def render_page(page_num: int) -> Path:
+        with pdf_lock:
+            doc = pdfium.PdfDocument(str(pdf))
+            page = doc[page_num - 1]  # 0-indexed
+            bitmap = page.render(scale=scale)
+            pil_image = bitmap.to_pil()
+            doc.close()
 
-    processes: list[subprocess.Popen] = []
-    chunk_info: list[tuple[int, int, str]] = []  # (first, last, uuid_prefix)
+        # Image encoding and I/O happen outside the lock —
+        # this is the CPU-bound portion we want to parallelise.
+        final = out_dir / f"page_{page_num:04d}.{fmt}"
+        if fmt in ("jpeg", "jpg"):
+            pil_image.save(str(final), format="JPEG")
+        else:
+            pil_image.save(str(final), format="PNG")
+        return final
 
-    for chunk_first, chunk_last in chunks:
-        uid = uuid.uuid4().hex[:8]
-        prefix = out_dir / f"_tmp_{uid}"
-        chunk_info.append((chunk_first, chunk_last, uid))
-
-        cmd = [
-            "pdftoppm",
-            f"-{fmt}",
-            "-r", str(dpi),
-            "-f", str(chunk_first),
-            "-l", str(chunk_last),
-            str(pdf),
-            str(prefix),
-        ]
-        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        processes.append(proc)
-
-    # Wait for all processes and check for errors
-    for proc in processes:
-        try:
-            stdout, stderr = proc.communicate(timeout=timeout)
-            if proc.returncode != 0:
-                raise subprocess.CalledProcessError(
-                    proc.returncode, proc.args,
-                    output=stdout, stderr=stderr,
-                )
-        except subprocess.TimeoutExpired:
-            proc.kill()
-            proc.wait()
-            raise
-
-    # Collect and sort all output images
     images: list[Path] = []
-    for chunk_first, chunk_last, uid in chunk_info:
-        prefix = out_dir / f"_tmp_{uid}"
-        tmp_files = sorted(
-            out_dir.glob(f"_tmp_{uid}-*.{ext}"),
-            key=lambda p: _extract_page_number(p.name),
-        )
-        for idx, tmp_file in enumerate(tmp_files):
-            page_num = chunk_first + idx
-            final = out_dir / f"page_{page_num:04d}.{fmt}"
-            tmp_file.rename(final)
-            images.append(final)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=num_workers) as executor:
+        future_to_page = {
+            executor.submit(render_page, page_num): page_num
+            for page_num in range(first_page, last_page + 1)
+        }
+        for future in concurrent.futures.as_completed(future_to_page):
+            try:
+                result = future.result(timeout=timeout)
+                images.append(result)
+            except concurrent.futures.TimeoutError:
+                page_num = future_to_page[future]
+                raise TimeoutError(
+                    f"Rendering page {page_num} timed out after {timeout}s"
+                )
 
     images.sort(key=lambda p: p.name)
     return images
 
 
 def _get_page_count(pdf_path: Path) -> int:
-    """Return the number of pages in *pdf_path* via pdfinfo."""
-    pdfinfo = shutil.which("pdfinfo")
-    if not pdfinfo:
-        # Fallback: try to render pages until pdftoppm fails (slow but works)
-        return _count_pages_by_trial(pdf_path)
-
-    result = subprocess.run(
-        [pdfinfo, str(pdf_path)], capture_output=True, text=True
-    )
-    for line in result.stdout.splitlines():
-        if line.startswith("Pages:"):
-            return int(line.split(":")[1].strip())
-    return 0
-
-
-def _count_pages_by_trial(pdf_path: Path) -> int:
-    """Count pages by attempting to render each one until failure."""
-    n = 1
-    while True:
-        result = subprocess.run(
-            [
-                "pdftoppm",
-                "-png",
-                "-r", "1",
-                "-f", str(n),
-                "-l", str(n),
-                "-singlefile",
-                str(pdf_path),
-                "/dev/null",
-            ],
-            capture_output=True,
-        )
-        if result.returncode != 0:
-            return n - 1
-        n += 1
+    """Return the number of pages in *pdf_path* via pypdfium2."""
+    doc = pdfium.PdfDocument(str(pdf_path))
+    count = len(doc)
+    doc.close()
+    return count
 
 
 def _resolve_pdf(pdf_input: str) -> Path:

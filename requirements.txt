@@ -4,6 +4,9 @@
 # llama-server is a system binary (from llama.cpp), not a Python package.
 # Node.js is required for HTML rendering (see SKILL.md for setup).
 
+# PDF rendering (cross-platform, pure pip install)
+pypdfium2>=4.0.0
+
 # HTTP client (llama-server API)
 requests>=2.31.0
 
