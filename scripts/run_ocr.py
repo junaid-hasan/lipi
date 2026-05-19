@@ -111,6 +111,7 @@ def run_ocr_pipeline(
                     )
                 except Exception as exc:
                     text = f"[OCR FAILED: {exc}]"
+                    print(f"  Page {page_num}: OCR FAILED ({exc})", file=sys.stderr)
             raw_md_parts.append(text)
 
         raw_md = "\n\n".join(raw_md_parts)

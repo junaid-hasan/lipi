@@ -747,6 +747,67 @@ def test_footer_appended_to_translated_files(tmp_path: Path) -> None:
     assert "translation-footer" not in ocr_rendered
 
 
+def test_ocr_failure_marks_page_as_failed(tmp_path: Path) -> None:
+    """When OCR raises an exception, the page is marked 'failed' — not 'ok'.
+
+    Regression test: OCR failures like HTTP 500 were being silently
+    swallowed because the error text '[OCR FAILED: ...]' flowed through
+    to translation as valid input, and structural validation passed.
+    """
+    from run_translate import run_translate_pipeline
+
+    pdf = FIXTURES / "abks.pdf"
+    out_dir = tmp_path / "output"
+
+    # Simulate 2 pages — one fails, one succeeds
+    call_count = [0]
+
+    def _mock_ocr(image_path: str, **kwargs) -> str:
+        call_count[0] += 1
+        if call_count[0] == 1:
+            raise RuntimeError("proxy error: Could not establish connection")
+        return "## page_0002.png\nValid German text here."
+
+    def _mock_translate(page_body: str, **kwargs) -> str:
+        # Even the failure text might reach translation — don't crash.
+        return page_body
+
+    def _mock_detect_language(sample: str, **kwargs) -> str:
+        return "german"
+
+    result = run_translate_pipeline(
+        str(pdf),
+        str(out_dir),
+        pages="1-2",
+        dpi=72,
+        target_language="English",
+        ocr_fn=_mock_ocr,
+        translate_fn=_mock_translate,
+        detect_language_fn=_mock_detect_language,
+        render_html=False,
+        auto_start_server=False,
+    )
+
+    report = result["report"]
+
+    # Page 1 should be "failed" (OCR threw)
+    assert report["pages"][0]["status"] == "failed"
+    assert len(report["pages"][0]["warnings"]) > 0
+
+    # Page 2 should be "ok" (OCR succeeded)
+    assert report["pages"][1]["status"] == "ok"
+
+    # Summary must reflect the failure
+    assert report["summary"]["failed"] >= 1
+    assert report["summary"]["ok"] >= 1
+
+    # OCR failure text must NOT reach translation output
+    translated_raw = (
+        out_dir / f"{Path(pdf).stem}.translated.raw.md"
+    ).read_text()
+    assert "[OCR FAILED" not in translated_raw
+
+
 def test_output_verification_in_report(tmp_path: Path) -> None:
     """validation_report.json includes output_verification field."""
     from run_translate import run_translate_pipeline

@@ -142,6 +142,7 @@ def run_translate_pipeline(
 
         # 2. OCR each page → raw markdown (skip blank pages)
         raw_parts: list[str] = []
+        ocr_failed_pages: set[str] = set()  # page_name of failed OCR
         for img_path in page_images:
             page_name = img_path.name
             page_num = int(page_name.split("_")[-1].split(".")[0]) if "_" in page_name else 0
@@ -165,6 +166,8 @@ def run_translate_pipeline(
                     text = _ocr(str(img_path), host=host, max_tokens=max_tokens)
                 except Exception as exc:
                     text = f"[OCR FAILED: {exc}]"
+                    ocr_failed_pages.add(page_name)
+                    print(f"  Page {page_num}: OCR FAILED ({exc})", file=sys.stderr)
             raw_parts.append(text)
         raw_md = "\n\n".join(raw_parts)
         (out / f"{stem}.ocr.raw.md").write_text(raw_md, encoding="utf-8")
@@ -241,6 +244,19 @@ def run_translate_pipeline(
                 page_md = _extract_page_body(raw_md, page_name)
 
                 translated_parts.append(f"## {page_name}")
+
+                # OCR failures must not be passed to the translation model.
+                # They contain error strings, not translatable text, and will
+                # cause structural validation to pass on garbage.
+                if page_md.startswith("[OCR FAILED:") or page_name in ocr_failed_pages:
+                    translated_parts.append("*[OCR failed — page skipped]*")
+                    validation_pages.append({
+                        "page": page_num if page_num else len(validation_pages) + 1,
+                        "status": "failed",
+                        "attempts": 0,
+                        "warnings": ["OCR failed — page skipped"],
+                    })
+                    continue
 
                 status = "ok"
                 warnings: list[str] = []
