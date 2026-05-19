@@ -129,7 +129,8 @@ const footerHtml = footerBody
 const darkAttr = dark ? ' data-theme="dark"' : "";
 
 // Inline script: runs before paint to avoid theme flash.
-// Priority: localStorage > default attribute (from --dark flag) > prefers-color-scheme
+// Priority: localStorage > default attribute (from --dark flag)
+// Default is light mode — no auto-detection of system preference.
 const themeScript = `
 <script>
 (function() {
@@ -138,9 +139,8 @@ const themeScript = `
     document.documentElement.setAttribute('data-theme', saved);
   } else if (document.documentElement.getAttribute('data-theme') === 'dark') {
     /* --dark flag defaults to dark; keep it */
-  } else if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
-    document.documentElement.setAttribute('data-theme', 'dark');
   }
+  /* default: no data-theme = light mode (CSS :root variables) */
 })();
 </script>`;
 

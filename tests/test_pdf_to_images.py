@@ -360,6 +360,51 @@ def test_single_core_falls_back_to_sequential(tmp_path: Path, monkeypatch) -> No
     assert images[0].name == "page_0001.png"
 
 
+def test_dual_core_falls_back_to_sequential(tmp_path: Path, monkeypatch) -> None:
+    """When cpu_count() == 2, sequential _render_pages is used."""
+    from pdf_to_images import convert_pdf_to_images
+
+    out_dir = tmp_path / "output"
+    out_dir.mkdir()
+    pdf = tmp_path / "test.pdf"
+    pdf.write_text("%PDF fake")
+
+    called_parallel = []
+    called_sequential = []
+
+    def fake_parallel(pdf, out_dir, first, last, dpi, fmt, num_workers, timeout=600):
+        called_parallel.append((first, last))
+        ext = fmt
+        images = []
+        for pg in range(first, last + 1):
+            f = out_dir / f"page_{pg:04d}.{ext}"
+            f.write_text("fake")
+            images.append(f)
+        return images
+
+    def fake_sequential(pdf, out_dir, first, last, dpi, fmt):
+        called_sequential.append((first, last))
+        ext = fmt
+        images = []
+        for pg in range(first, last + 1):
+            f = out_dir / f"page_{pg:04d}.{ext}"
+            f.write_text("fake")
+            images.append(f)
+        return images
+
+    import pdf_to_images as pti
+    monkeypatch.setattr(pti, "_render_pages", fake_sequential)
+    monkeypatch.setattr(pti, "_render_pages_parallel", fake_parallel)
+    monkeypatch.setattr(pti, "_get_page_count", lambda p: 10)
+    monkeypatch.setattr("os.cpu_count", lambda: 2)
+
+    images = convert_pdf_to_images(str(pdf), str(out_dir), dpi=150, first_page=1, last_page=10)
+
+    assert len(called_parallel) == 0
+    assert len(called_sequential) == 1
+    assert images[0].name == "page_0001.png"
+
+
 def test_multi_core_uses_parallel(tmp_path: Path, monkeypatch) -> None:
     """When cpu_count() > 1, _render_pages_parallel is used."""
     from pdf_to_images import convert_pdf_to_images
@@ -396,7 +441,7 @@ def test_multi_core_uses_parallel(tmp_path: Path, monkeypatch) -> None:
 
     assert len(called_parallel) == 1
     assert len(called_sequential) == 0
-    assert called_parallel[0] == 4  # num_workers = cpu_count()
+    assert called_parallel[0] == 3  # num_workers = floor(0.75 * cpu_count)
     assert len(images) == 10
 
 

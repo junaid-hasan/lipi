@@ -20,9 +20,9 @@ from math_validator import validate_math
 
 DEFAULT_HOST = "http://127.0.0.1:8080"
 DEFAULT_MODEL = "OCR_BBOX_4_8"
-DEFAULT_MAX_TOKENS = 1536
+DEFAULT_MAX_TOKENS = 1024
 
-_RETRY_MAX_TOKENS = [2048, 3072, 4096]  # escalating max_tokens for retry attempts
+_RETRY_MAX_TOKENS = [1280, 1536, 1792]  # escalating max_tokens for retry attempts (≤1800 to stay within 4096 ctx with ~2.1k image tokens)
 
 
 def ocr_image(
@@ -218,17 +218,7 @@ def _extract_token(raw: str) -> str:
     return ""
 
 
-def _get_nested(d: dict, *keys):
-    """Safely traverse nested dict/list structure."""
-    current = d
-    for key in keys:
-        if isinstance(current, dict):
-            current = current.get(key)
-        elif isinstance(current, list) and isinstance(key, int) and key < len(current):
-            current = current[key]
-        else:
-            return None
-    return current
+from utils import _get_nested  # noqa: E402
 
 
 # ---------------------------------------------------------------------------

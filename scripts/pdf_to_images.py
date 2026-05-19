@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import math
 import os
 import shutil
 import subprocess
@@ -39,9 +40,10 @@ def convert_pdf_to_images(
     out_sub.mkdir(parents=True, exist_ok=True)
 
     num_cpus = os.cpu_count() or 1
-    if num_cpus > 1 and (lst - fst + 1) > 1:
+    num_workers = max(1, math.floor(num_cpus * _PARALLEL_CPU_FRACTION))
+    if num_workers > 1 and (lst - fst + 1) > 1:
         return _render_pages_parallel(
-            pdf, out_sub, fst, lst, dpi=dpi, fmt=fmt, num_workers=num_cpus
+            pdf, out_sub, fst, lst, dpi=dpi, fmt=fmt, num_workers=num_workers
         )
     return _render_pages(pdf, out_sub, fst, lst, dpi=dpi, fmt=fmt)
 
@@ -52,6 +54,9 @@ def convert_pdf_to_images(
 
 # pdftoppm uses different extensions than the format flag name.
 _PDFTOPPM_EXT = {"png": "png", "jpeg": "jpg"}
+
+# Use 75% of available cores for parallel rendering.
+_PARALLEL_CPU_FRACTION = 0.75
 
 
 def _split_page_range(

@@ -38,8 +38,20 @@
   --page-label: #999;
 }
 
+[data-theme="light"] {
+  --bg:         #fffdf8;
+  --fg:         #111;
+  --border:     #d8d2c8;
+  --shadow:     0 10px 28px rgba(0,0,0,0.12);
+  --code-bg:    #f5f2ea;
+  --code-border:#e1dbcf;
+  --table-border:#d3cdc2;
+  --blockquote-border: #bbb;
+  --page-label: #777;
+}
+
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg:         #1e1b17;
     --fg:         #efe7d7;
     --border:     #4a4237;
@@ -67,9 +79,10 @@ body {
 }
 
 @media (prefers-color-scheme: dark) {
-  body { background: #181510; }
+  :root:not([data-theme="light"]) body { background: #181510; }
 }
 [data-theme="dark"] body { background: #181510; }
+[data-theme="light"] body { background: #e9e5dd; }
 
 /* ===================================================================
    Paper container
@@ -152,6 +165,8 @@ body {
 }
 
 .paper img {
+  display: block;
+  margin: 1.2em auto;
   max-width: 100%;
   height: auto;
 }

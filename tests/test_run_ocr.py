@@ -36,6 +36,8 @@ def test_pipeline_produces_output_structure(tmp_path: Path) -> None:
         pages="1-1",
         dpi=72,
         ocr_fn=_mock_ocr,
+        render_html=False,
+        auto_start_server=False,
     )
 
     # Check directory structure
@@ -74,6 +76,8 @@ def test_pipeline_page_range(tmp_path: Path) -> None:
         pages="2-3",
         dpi=72,
         ocr_fn=_mock_ocr,
+        render_html=False,
+        auto_start_server=False,
     )
 
     # Only pages 2 and 3 should have been OCR'd
@@ -84,11 +88,11 @@ def test_pipeline_page_range(tmp_path: Path) -> None:
 
 
 # ============================================================================
-# No HTML stubs — render_all_html.py does that separately
+# HTML rendering can be skipped for tests
 # ============================================================================
 
-def test_pipeline_no_longer_produces_html_stubs(tmp_path: Path) -> None:
-    """Orchestrators produce markdown only. HTML via render_all_html.py."""
+def test_pipeline_can_skip_html(tmp_path: Path) -> None:
+    """HTML rendering can be disabled for tests/CI."""
     from run_ocr import run_ocr_pipeline
 
     pdf = FIXTURES / "abks.pdf"
@@ -103,12 +107,13 @@ def test_pipeline_no_longer_produces_html_stubs(tmp_path: Path) -> None:
         pages="1-1",
         dpi=72,
         ocr_fn=_mock_ocr,
+        render_html=False,
+        auto_start_server=False,
     )
 
     pdf_stem = Path(pdf).stem
-    # HTML stubs should NOT exist
-    assert not (out_dir / f"{pdf_stem}.ocr.html").exists()
-    # But markdown files should
+    assert not (out_dir / f"{pdf_stem}.ocr.styled.html").exists()
+    assert not (out_dir / f"{pdf_stem}.ocr.plain.html").exists()
     assert result["raw_md"].exists()
     assert result["rendered_md"].exists()
     assert "pages" in result

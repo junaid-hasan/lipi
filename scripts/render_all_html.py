@@ -5,8 +5,8 @@ Usage:
   python3 scripts/render_all_html.py output/abks.ocr.md output/abks.translated.md
 
 For each input.md, produces:
-  - input.node.html   (Node: remark → rehype → katex → styled HTML)
-  - input.pandoc.html (Pandoc: if pandoc is in PATH)
+  - input.styled.html (Node: remark → rehype → katex → styled HTML)
+  - input.plain.html  (Pandoc: if pandoc is in PATH)
 
 Note: The Node renderer (render_html.js) processes each page body
 independently so an unclosed $ on page N cannot poison pages N+1.
@@ -118,14 +118,14 @@ def render_all(md_files: list[str], dark: bool = False) -> dict[str, list[Path]]
         outputs: list[Path] = []
 
         # Node
-        node_out = md_path.with_name(f"{stem}.node.html")
+        node_out = md_path.with_name(f"{stem}.styled.html")
         print(f"  Node → {node_out.name}")
         _node_render(md_path, node_out, dark=dark)
         outputs.append(node_out)
 
         # Pandoc
         if _PANDOC:
-            pandoc_out = md_path.with_name(f"{stem}.pandoc.html")
+            pandoc_out = md_path.with_name(f"{stem}.plain.html")
             print(f"  Pandoc → {pandoc_out.name}")
             _pandoc_render(md_path, pandoc_out)
             outputs.append(pandoc_out)

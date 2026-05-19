@@ -132,7 +132,7 @@ def _find_llama_server() -> str:
 def start_server(
     host: str = "127.0.0.1",
     port: int = DEFAULT_PORT,
-    parallel: int = 2,
+    parallel: int = 1,
     low_vram: bool = False,
     daemon: bool = True,
 ) -> subprocess.Popen:
@@ -266,7 +266,7 @@ def main() -> None:
 
     p_start = sub.add_parser("start", help="Start llama-server in background.")
     p_start.add_argument("--port", type=int, default=DEFAULT_PORT)
-    p_start.add_argument("--parallel", type=int, default=2)
+    p_start.add_argument("--parallel", type=int, default=1)
     p_start.add_argument("--low-vram", action="store_true")
     p_start.add_argument("--foreground", action="store_true", help="Run in foreground (no daemon).")
 

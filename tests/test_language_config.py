@@ -13,13 +13,13 @@ SCRIPTS = LIPI_ROOT / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
 # Import the module (it has side-effect loads, reset cache between tests)
-from run_translate import _LANGUAGE_CONFIG, _load_language_config, normalize_language
+from language_sampler import _LANGUAGE_CONFIG, _load_language_config, normalize_language
 
 
 def _reset_language_cache() -> None:
     """Reset the module-level cache between tests."""
-    import run_translate
-    run_translate._LANGUAGE_CONFIG = None
+    import language_sampler
+    language_sampler._LANGUAGE_CONFIG = None
 
 
 # ============================================================================
@@ -159,22 +159,22 @@ def test_normalize_empty_string_errors() -> None:
 
 def test_missing_file_falls_back_to_defaults(tmp_path: Path) -> None:
     """When languages.json does not exist, fallback to English-only defaults with warning."""
-    import run_translate
+    import language_sampler
 
     # Redirect config path to a nonexistent temp location
-    original_path = run_translate.LANGUAGE_CONFIG_PATH
-    run_translate.LANGUAGE_CONFIG_PATH = tmp_path / "nonexistent.json"
-    run_translate._LANGUAGE_CONFIG = None
+    original_path = language_sampler.LANGUAGE_CONFIG_PATH
+    language_sampler.LANGUAGE_CONFIG_PATH = tmp_path / "nonexistent.json"
+    language_sampler._LANGUAGE_CONFIG = None
     try:
-        config = run_translate._load_language_config()
+        config = language_sampler._load_language_config()
         # Should have fallback languages
-        assert len(config["languages"]) == len(run_translate._FALLBACK_LANGUAGE_ENTRIES)
+        assert len(config["languages"]) == len(language_sampler._FALLBACK_LANGUAGE_ENTRIES)
         assert config["preferred_language"] == "English"
         # All fallback languages should be detectable
-        assert len(config["detectable_names"]) == len(run_translate._FALLBACK_LANGUAGE_ENTRIES)
+        assert len(config["detectable_names"]) == len(language_sampler._FALLBACK_LANGUAGE_ENTRIES)
     finally:
-        run_translate.LANGUAGE_CONFIG_PATH = original_path
-        run_translate._LANGUAGE_CONFIG = None
+        language_sampler.LANGUAGE_CONFIG_PATH = original_path
+        language_sampler._LANGUAGE_CONFIG = None
 
 
 # ============================================================================
@@ -183,62 +183,62 @@ def test_missing_file_falls_back_to_defaults(tmp_path: Path) -> None:
 
 def test_malformed_json_falls_back(tmp_path: Path) -> None:
     """Invalid JSON triggers fallback to defaults with warning."""
-    import run_translate
+    import language_sampler
 
     bad_path = tmp_path / "bad_languages.json"
     bad_path.write_text("this is not json {{{")
 
-    original_path = run_translate.LANGUAGE_CONFIG_PATH
-    run_translate.LANGUAGE_CONFIG_PATH = bad_path
-    run_translate._LANGUAGE_CONFIG = None
+    original_path = language_sampler.LANGUAGE_CONFIG_PATH
+    language_sampler.LANGUAGE_CONFIG_PATH = bad_path
+    language_sampler._LANGUAGE_CONFIG = None
     try:
-        config = run_translate._load_language_config()
-        assert len(config["languages"]) == len(run_translate._FALLBACK_LANGUAGE_ENTRIES)
+        config = language_sampler._load_language_config()
+        assert len(config["languages"]) == len(language_sampler._FALLBACK_LANGUAGE_ENTRIES)
         assert config["preferred_language"] == "English"
     finally:
-        run_translate.LANGUAGE_CONFIG_PATH = original_path
-        run_translate._LANGUAGE_CONFIG = None
+        language_sampler.LANGUAGE_CONFIG_PATH = original_path
+        language_sampler._LANGUAGE_CONFIG = None
 
 
 def test_missing_languages_key_falls_back(tmp_path: Path) -> None:
     """JSON without 'languages' key triggers fallback."""
-    import run_translate
+    import language_sampler
 
     bad_path = tmp_path / "no_languages.json"
     bad_path.write_text('{"preferred_language": "French"}')
 
-    original_path = run_translate.LANGUAGE_CONFIG_PATH
-    run_translate.LANGUAGE_CONFIG_PATH = bad_path
-    run_translate._LANGUAGE_CONFIG = None
+    original_path = language_sampler.LANGUAGE_CONFIG_PATH
+    language_sampler.LANGUAGE_CONFIG_PATH = bad_path
+    language_sampler._LANGUAGE_CONFIG = None
     try:
-        config = run_translate._load_language_config()
+        config = language_sampler._load_language_config()
         assert config["preferred_language"] == "English"  # default, not French
     finally:
-        run_translate.LANGUAGE_CONFIG_PATH = original_path
-        run_translate._LANGUAGE_CONFIG = None
+        language_sampler.LANGUAGE_CONFIG_PATH = original_path
+        language_sampler._LANGUAGE_CONFIG = None
 
 
 def test_empty_languages_array_falls_back(tmp_path: Path) -> None:
     """JSON with empty languages array triggers fallback."""
-    import run_translate
+    import language_sampler
 
     bad_path = tmp_path / "empty_languages.json"
     bad_path.write_text('{"languages": []}')
 
-    original_path = run_translate.LANGUAGE_CONFIG_PATH
-    run_translate.LANGUAGE_CONFIG_PATH = bad_path
-    run_translate._LANGUAGE_CONFIG = None
+    original_path = language_sampler.LANGUAGE_CONFIG_PATH
+    language_sampler.LANGUAGE_CONFIG_PATH = bad_path
+    language_sampler._LANGUAGE_CONFIG = None
     try:
-        config = run_translate._load_language_config()
-        assert len(config["languages"]) == len(run_translate._FALLBACK_LANGUAGE_ENTRIES)
+        config = language_sampler._load_language_config()
+        assert len(config["languages"]) == len(language_sampler._FALLBACK_LANGUAGE_ENTRIES)
     finally:
-        run_translate.LANGUAGE_CONFIG_PATH = original_path
-        run_translate._LANGUAGE_CONFIG = None
+        language_sampler.LANGUAGE_CONFIG_PATH = original_path
+        language_sampler._LANGUAGE_CONFIG = None
 
 
 def test_bad_languages_entry_skipped(tmp_path: Path) -> None:
     """Individual bad entries are skipped; partial valid data still loads."""
-    import run_translate
+    import language_sampler
 
     mixed_path = tmp_path / "mixed_languages.json"
     mixed_path.write_text(json.dumps({
@@ -254,11 +254,11 @@ def test_bad_languages_entry_skipped(tmp_path: Path) -> None:
         ],
     }))
 
-    original_path = run_translate.LANGUAGE_CONFIG_PATH
-    run_translate.LANGUAGE_CONFIG_PATH = mixed_path
-    run_translate._LANGUAGE_CONFIG = None
+    original_path = language_sampler.LANGUAGE_CONFIG_PATH
+    language_sampler.LANGUAGE_CONFIG_PATH = mixed_path
+    language_sampler._LANGUAGE_CONFIG = None
     try:
-        config = run_translate._load_language_config()
+        config = language_sampler._load_language_config()
         # Should have loaded English and French successfully
         assert len(config["languages"]) == 2
         names = [lang["prompt_name"] for lang in config["languages"]]
@@ -267,8 +267,8 @@ def test_bad_languages_entry_skipped(tmp_path: Path) -> None:
         # preferred_language normalizes through alias map
         assert config["preferred_language"] == "French"
     finally:
-        run_translate.LANGUAGE_CONFIG_PATH = original_path
-        run_translate._LANGUAGE_CONFIG = None
+        language_sampler.LANGUAGE_CONFIG_PATH = original_path
+        language_sampler._LANGUAGE_CONFIG = None
 
 
 # ============================================================================
@@ -278,7 +278,7 @@ def test_bad_languages_entry_skipped(tmp_path: Path) -> None:
 def test_build_detection_prompt_fills_placeholders() -> None:
     """_build_detection_prompt fills in {detectable_languages}."""
     _reset_language_cache()
-    from run_translate import _build_detection_prompt
+    from language_sampler import _build_detection_prompt
 
     prompt = _build_detection_prompt(detectable_only=True)
     assert "{detectable_languages}" not in prompt
@@ -291,7 +291,7 @@ def test_build_detection_prompt_fills_placeholders() -> None:
 def test_detection_prompt_full_vs_detectable() -> None:
     """detectable_only=False includes all languages, True only detectable ones."""
     _reset_language_cache()
-    from run_translate import _build_detection_prompt
+    from language_sampler import _build_detection_prompt
 
     config = _load_language_config()
     prompt_detectable = _build_detection_prompt(detectable_only=True)
@@ -303,7 +303,7 @@ def test_detection_prompt_full_vs_detectable() -> None:
 
 def test_detection_sample_injection() -> None:
     """_inject_detection_sample replaces {text} placeholder."""
-    from run_translate import _inject_detection_sample
+    from language_sampler import _inject_detection_sample
 
     template = "Detect: {detectable_languages}. Text: {text}"
     result = _inject_detection_sample(template, "Hello world")
@@ -319,7 +319,7 @@ def test_detect_language_returns_normalized_name() -> None:
     import json as _json
     from http.server import HTTPServer, BaseHTTPRequestHandler
 
-    from run_translate import _default_detect_language
+    from language_sampler import _default_detect_language
 
     class _Handler(BaseHTTPRequestHandler):
         def do_POST(self):

@@ -375,7 +375,7 @@ def test_cli_normalizes_source_language_iso_code(tmp_path: Path) -> None:
     # Test normalization directly through the pipeline with normalized input
     # (CLI normalization is tested via subprocess above; here we verify
     # the pipeline accepts the normalized form)
-    from run_translate import normalize_language
+    from language_sampler import normalize_language
     normalized = normalize_language("fr")
     assert normalized == "French"
 
@@ -404,7 +404,7 @@ def test_cli_normalizes_source_language_iso_code(tmp_path: Path) -> None:
 
 def test_check_agreement_all_three_agree() -> None:
     """3/3 agreement returns language with 'high' confidence."""
-    from run_translate import _check_agreement
+    from language_sampler import _check_agreement
 
     result = _check_agreement(["french", "french", "french"])
     assert result is not None
@@ -413,7 +413,7 @@ def test_check_agreement_all_three_agree() -> None:
 
 def test_check_agreement_two_of_three_agree() -> None:
     """2/3 agreement returns majority with 'low' confidence."""
-    from run_translate import _check_agreement
+    from language_sampler import _check_agreement
 
     result = _check_agreement(["french", "german", "french"])
     assert result is not None
@@ -422,7 +422,7 @@ def test_check_agreement_two_of_three_agree() -> None:
 
 def test_check_agreement_all_disagree() -> None:
     """0/3 agreement returns None (no agreement)."""
-    from run_translate import _check_agreement
+    from language_sampler import _check_agreement
 
     result = _check_agreement(["french", "german", "italian"])
     assert result is None
@@ -430,7 +430,7 @@ def test_check_agreement_all_disagree() -> None:
 
 def test_check_agreement_with_unknown_values() -> None:
     """Agreement check handles 'unknown' values correctly."""
-    from run_translate import _check_agreement
+    from language_sampler import _check_agreement
 
     # 2 say french, 1 says unknown → majority wins
     result = _check_agreement(["french", "unknown", "french"])
