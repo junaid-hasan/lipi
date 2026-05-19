@@ -22,7 +22,7 @@ DEFAULT_HOST = "http://127.0.0.1:8080"
 DEFAULT_MODEL = "OCR_BBOX_4_8"
 DEFAULT_MAX_TOKENS = 1024
 
-_RETRY_MAX_TOKENS = [1280, 1536, 1792]  # escalating max_tokens for retry attempts (≤1800 to stay within 4096 ctx with ~2.1k image tokens)
+_RETRY_MAX_TOKENS = [1280, 1408, 1500]  # escalating max_tokens (cap ≤1500 per GGUF docs)
 
 
 def ocr_image(

@@ -368,7 +368,9 @@ def _stream_detection(prompt: str, *, host: str) -> str:
         ],
         "stream": True,
         "temperature": 0.0,
-        "top_p": 0.9,
+        "top_k": 20,
+        "top_p": 0.95,
+        "presence_penalty": 1.0,
         "max_tokens": _DETECTION_MAX_TOKENS,
     }
 

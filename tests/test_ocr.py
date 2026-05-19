@@ -322,7 +322,7 @@ def test_ocr_with_retry_exhausted_returns_last_result(tmp_path: Path) -> None:
 
 
 def test_ocr_with_retry_escalates_max_tokens(tmp_path: Path) -> None:
-    """Retry attempts use increasing max_tokens: 1280 → 1536 → 1792."""
+    """Retry attempts use increasing max_tokens: 1280 → 1408 → 1500."""
     from ocr import ocr_image_with_retry
 
     img_path = tmp_path / "page_0001.png"
@@ -340,4 +340,4 @@ def test_ocr_with_retry_escalates_max_tokens(tmp_path: Path) -> None:
         host="http://localhost",
         ocr_fn=mock_ocr,
     )
-    assert tokens_used == [1280, 1536, 1792]
+    assert tokens_used == [1280, 1408, 1500]

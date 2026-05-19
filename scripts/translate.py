@@ -151,8 +151,10 @@ def _stream_chat(
             {"role": "user", "content": user_content},
         ],
         "stream": True,
-        "temperature": 0.2,
-        "top_p": 0.9,
+        "temperature": 0.3,
+        "top_k": 20,
+        "top_p": 0.95,
+        "presence_penalty": 1.0,
         "max_tokens": max_tokens,
     }
 

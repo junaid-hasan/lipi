@@ -208,6 +208,57 @@ The footer documents the translation direction and output verification status. V
 
 OCR-only output (`.ocr.raw.md`, `.ocr.md`) does NOT receive a footer.
 
+## Tunable Parameters
+
+These constants control pipeline behaviour. Change them by editing the source file directly.
+
+### Blank page detection
+
+| | |
+|---|---|
+| **File** | `scripts/blank_page_detector.py` |
+| **Variable** | `_BLANK_STD_THRESHOLD` |
+| **Default** | `12.0` |
+| **Range** | 8–20 (lower = more aggressive blank detection) |
+| **Tuned on** | 2 scanned PDFs (one typeset, one handwritten) |
+
+A page is classified as blank when its pixel standard deviation falls below this threshold. Increase the value if content pages are incorrectly marked blank; decrease it if blank pages (with faint stains, bleed-through, or scanner noise) are being OCR'd as content. Use `calibrate_blank_detector.py` to find the right value for your documents.
+
+### OCR retry escalation
+
+| | |
+|---|---|
+| **File** | `scripts/ocr.py` |
+| **Variable** | `_RETRY_MAX_TOKENS` |
+| **Default** | `[1280, 1408, 1500]` |
+| **Ceiling** | 1500 (per GGUF community guidance — exceeding this causes repetition in LightOnOCR-2) |
+
+When OCR output has unbalanced math delimiters (e.g., an unclosed `$`), the pipeline retries with escalating `max_tokens` to give the model more room. The three values are used in order; if all three fail, the last result is returned with a warning. Should rarely fire when context length is set to 4096. If it fires frequently, your pages may be too dense for the model — try a lower DPI or split very long pages.
+
+### Translation noop similarity
+
+| | |
+|---|---|
+| **File** | `scripts/validate_translation.py` |
+| **Variable** | `NOOP_SIMILARITY_THRESHOLD` |
+| **Default** | `0.80` |
+| **Range** | 0.50–0.95 |
+
+Flags a translation as untranslated if more than 80% of characters are identical to the source. May false-positive on bilingual documents where Latin/Greek technical terminology is preserved verbatim in the translation. Lower the threshold to be more lenient; raise it to be stricter about catching untranslated output.
+
+### Context length
+
+| | |
+|---|---|
+| **File** | `lighton-router.ini` |
+| **Variable** | `c` under `[OCR_BBOX_4_8]` and `[TRANSLATION]` |
+| **Defaults** | OCR: 4096, TRANSLATION: 2048 |
+| **VRAM** | ~3 GB total with both models at these sizes |
+
+Controls how many tokens the model can attend to. Higher values allow processing denser pages and longer translations but consume more VRAM. For systems with ≤3 GB VRAM, lower TRANSLATION to 1024 and OCR to 2048. CPU-only users can leave both at 4096 since RAM is not the constraint.
+
+After changing `lighton-router.ini`, restart the server: `python3 scripts/serve.py restart`.
+
 ## Conservatism rules
 
 1. **Do not invent text.** If a region is unreadable, mark it as `[unreadable]`.

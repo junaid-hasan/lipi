@@ -1,4 +1,21 @@
-pillow>=10.0
-rich>=13.0
-requests>=2.28
-huggingface_hub
+# lipi — Python dependencies for OCR + translation pipeline
+# Install: pip install -r requirements.txt
+#
+# llama-server is a system binary (from llama.cpp), not a Python package.
+# Node.js is required for HTML rendering (see SKILL.md for setup).
+
+# HTTP client (llama-server API)
+requests>=2.31.0
+
+# Image processing (bbox cropping, blank page detection)
+pillow>=10.0.0
+numpy>=1.24.0
+
+# Model download (from HuggingFace Hub)
+huggingface_hub>=0.23.0
+
+# Terminal output (progress bars, coloured logs)
+rich>=13.0.0
+
+# Dev / test
+pytest>=8.0.0
