@@ -850,6 +850,56 @@ def test_connection_error_marks_page_as_failed(tmp_path: Path) -> None:
     assert report["summary"]["failed"] == 1
 
 
+def test_ocr_failure_when_source_equals_target(tmp_path: Path) -> None:
+    """OCR failure is 'failed' even when source==target skips translation.
+
+    Regression test: when source==target, the code took a shortcut and
+    marked ALL pages 'skipped', ignoring OCR failures entirely.  This
+    meant 33 pages of HTTP 500 errors showed as 'skipped' instead of
+    'failed' in the algebraischen_gleichungen run.
+    """
+    from run_translate import run_translate_pipeline
+
+    pdf = FIXTURES / "abks.pdf"
+    out_dir = tmp_path / "output"
+
+    call_count = [0]
+
+    def _mock_ocr(image_path: str, **kwargs) -> str:
+        call_count[0] += 1
+        if call_count[0] == 1:
+            raise RuntimeError("HTTP 500: proxy error")
+        return "Some English text."
+
+    def _mock_translate(page_body: str, **kwargs) -> str:
+        return page_body
+
+    def _mock_detect_language(sample: str, **kwargs) -> str:
+        return "english"
+
+    result = run_translate_pipeline(
+        str(pdf),
+        str(out_dir),
+        pages="1-2",
+        dpi=72,
+        source_language="English",  # source==target → translation skipped
+        target_language="English",
+        ocr_fn=_mock_ocr,
+        translate_fn=_mock_translate,
+        detect_language_fn=_mock_detect_language,
+        render_html=False,
+        auto_start_server=False,
+    )
+
+    report = result["report"]
+    assert report["pages"][0]["status"] == "failed", \
+        "OCR-failed page must be 'failed' even when source==target"
+    assert report["pages"][1]["status"] == "skipped", \
+        "OCR-succeeded page should be 'skipped' (source==target)"
+    assert report["summary"]["failed"] == 1
+    assert report["summary"]["skipped"] == 1
+
+
 def test_output_verification_in_report(tmp_path: Path) -> None:
     """validation_report.json includes output_verification field."""
     from run_translate import run_translate_pipeline

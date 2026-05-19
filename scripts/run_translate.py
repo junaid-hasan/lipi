@@ -229,12 +229,22 @@ def run_translate_pipeline(
             translated_raw = raw_md
             for img_path in page_images:
                 page_num = int(img_path.stem.split("_")[-1]) if "_" in img_path.stem else 0
-                validation_pages.append({
-                    "page": page_num if page_num else len(validation_pages) + 1,
-                    "status": "skipped",
-                    "attempts": 0,
-                    "warnings": [],
-                })
+                page_name = img_path.name
+
+                if page_name in ocr_failed_pages:
+                    validation_pages.append({
+                        "page": page_num if page_num else len(validation_pages) + 1,
+                        "status": "failed",
+                        "attempts": 0,
+                        "warnings": ["OCR failed — page skipped"],
+                    })
+                else:
+                    validation_pages.append({
+                        "page": page_num if page_num else len(validation_pages) + 1,
+                        "status": "skipped",
+                        "attempts": 0,
+                        "warnings": [],
+                    })
         else:
             for img_path in page_images:
                 page_num = int(img_path.stem.split("_")[-1]) if "_" in img_path.stem else 0
