@@ -808,6 +808,48 @@ def test_ocr_failure_marks_page_as_failed(tmp_path: Path) -> None:
     assert "[OCR FAILED" not in translated_raw
 
 
+def test_connection_error_marks_page_as_failed(tmp_path: Path) -> None:
+    """ConnectionError (server down) → page 'failed' in validation report.
+
+    The real-world failure mode in the fullbooks run was
+    'proxy error: Could not establish connection' — an HTTP 500 from
+    llama-server.  This test covers the case where the server is
+    completely unreachable (requests.ConnectionError).
+    """
+    from run_translate import run_translate_pipeline
+    import requests as rq
+
+    pdf = FIXTURES / "abks.pdf"
+    out_dir = tmp_path / "output"
+
+    def _mock_ocr(image_path: str, **kwargs) -> str:
+        raise rq.ConnectionError("Connection refused")
+
+    def _mock_translate(page_body: str, **kwargs) -> str:
+        return page_body
+
+    def _mock_detect_language(sample: str, **kwargs) -> str:
+        return "german"
+
+    result = run_translate_pipeline(
+        str(pdf),
+        str(out_dir),
+        pages="1-1",
+        dpi=72,
+        target_language="English",
+        ocr_fn=_mock_ocr,
+        translate_fn=_mock_translate,
+        detect_language_fn=_mock_detect_language,
+        render_html=False,
+        auto_start_server=False,
+    )
+
+    report = result["report"]
+    assert report["pages"][0]["status"] == "failed"
+    assert len(report["pages"][0]["warnings"]) > 0
+    assert report["summary"]["failed"] == 1
+
+
 def test_output_verification_in_report(tmp_path: Path) -> None:
     """validation_report.json includes output_verification field."""
     from run_translate import run_translate_pipeline

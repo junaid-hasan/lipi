@@ -213,6 +213,28 @@ def test_non_200_response_raises(tmp_path: Path) -> None:
         server.shutdown()
 
 
+def test_connection_refused_raises(tmp_path: Path) -> None:
+    """Connection refused → requests.ConnectionError propagates.
+
+    This catches the real-world failure mode where llama-server is
+    not running and the OS refuses the TCP connection.
+    """
+    from ocr import ocr_image
+    import requests as rq
+
+    img_path = tmp_path / "dummy.png"
+    img_path.write_bytes(_minimal_png())
+
+    # Use a port that is very unlikely to have a server listening.
+    # The OS will refuse the connection immediately.
+    with pytest.raises(rq.ConnectionError):
+        ocr_image(
+            str(img_path),
+            host="http://127.0.0.1:19999",  # nothing listening here
+            max_tokens=64,
+        )
+
+
 # ---------------------------------------------------------------------------
 # CLI integration
 # ---------------------------------------------------------------------------
