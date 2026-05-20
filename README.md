@@ -19,7 +19,7 @@ See [SKILL.md](./SKILL.md) for the full agent-facing documentation.
 pip install -r requirements.txt  # includes pypdfium2, pillow, requests, huggingface_hub
 npm install                      # unified, remark-*, rehype-*, katex
 
-# 2. Build llama-server (from llama.cpp) and ensure it's on PATH
+# 2. Build llama-server from https://github.com/ggml-org/llama.cpp and ensure it's on PATH
 
 # 3. Download GGUF models (~3 GB)
 python3 scripts/setup.py

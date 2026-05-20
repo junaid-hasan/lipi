@@ -18,6 +18,7 @@ Always follow this order:
 
 1. Check whether dependencies are installed: `pypdfium2` (pip), `node`, `llama-server`.
 2. If `llama-server` is missing, stop and ask the user to install it.
+   Build from https://github.com/ggml-org/llama.cpp.
 3. If models are missing, run `python3 <lipi-root>/scripts/setup.py`.
 4. If the server is not running on localhost, start it: `python3 <lipi-root>/scripts/serve.py start`.
 5. Only after the server is ready, proceed to OCR or translation.
