@@ -40,6 +40,30 @@ def check_server(host: str = DEFAULT_HOST) -> bool:
         return False
 
 
+def check_model_ready(
+    model: str,
+    host: str = DEFAULT_HOST,
+    timeout: int = 15,
+) -> bool:
+    """Return True if *model* responds to a tiny inference request.
+
+    This catches the case where the router responds to /v1/models but
+    the backend model process has crashed (HTTP 500 'proxy error').
+    """
+    try:
+        url = f"{host.rstrip('/')}/v1/chat/completions"
+        payload = {
+            "model": model,
+            "messages": [{"role": "user", "content": "Say 'ok'."}],
+            "stream": False,
+            "max_tokens": 2,
+        }
+        r = requests.post(url, json=payload, timeout=timeout)
+        return r.status_code == 200
+    except Exception:
+        return False
+
+
 def get_loaded_models(host: str = DEFAULT_HOST) -> list[str]:
     """Return list of loaded model IDs from the server."""
     try:

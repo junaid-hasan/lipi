@@ -16,7 +16,7 @@ from blank_page_detector import detect_blank
 from pdf_to_images import convert_pdf_to_images
 from render_bboxes import process_markdown
 from render_all_html import render_all
-from serve import check_server, start_server, stop_server, wait_for_server
+from serve import check_server, start_server, stop_server, wait_for_server, check_model_ready
 from language_sampler import (
     _build_core_detection_prompt,
     _build_detection_prompt,
@@ -446,7 +446,15 @@ def _maybe_start_server(host: str, auto_start: bool) -> bool:
     if not auto_start:
         return False
     if check_server(host):
-        return False
+        # Server is reachable — but model backends may have crashed.
+        # Quick pre-flight check to avoid burning minutes on 500 errors.
+        if not check_model_ready("TRANSLATION", host=host, timeout=10):
+            print("Warning: TRANSLATION model not responding. Restarting server...",
+                  file=sys.stderr)
+            stop_server()
+            time.sleep(2)
+        else:
+            return False  # Server healthy, don't touch it
     if not _is_local_host(host):
         return False
 
@@ -462,7 +470,33 @@ def _maybe_start_server(host: str, auto_start: bool) -> bool:
     if not wait_for_server(host):
         raise RuntimeError("llama-server did not become ready in time.")
 
+    # After starting fresh, wait for model to be ready
+    if not _wait_for_model(host, "TRANSLATION"):
+        raise RuntimeError(
+            "TRANSLATION model did not become ready. Check server logs at "
+            f"{SKILL_ROOT / 'models' / 'llama-server.log'}."
+        )
+
     return True
+
+
+# ---------------------------------------------------------------------------
+# helpers
+# ---------------------------------------------------------------------------
+
+import time  # noqa: E402
+
+SKILL_ROOT = Path(__file__).resolve().parents[1]
+
+
+def _wait_for_model(host: str, model: str, timeout_s: int = 120) -> bool:
+    """Poll *host* until *model* responds to an inference request."""
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        if check_model_ready(model, host=host, timeout=10):
+            return True
+        time.sleep(2)
+    return False
 
 
 def _render_html_safe(md_files: list[str]) -> list[Path]:
