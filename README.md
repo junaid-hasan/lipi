@@ -45,6 +45,7 @@ python3 scripts/run_translate.py document.pdf --output-dir output/
 | Windows | `cmake -B build && cmake --build build --config Release` (requires VS Build Tools) |
 
 Build from https://github.com/ggml-org/llama.cpp. GPU backends require the vendor toolkit installed (CUDA Toolkit, ROCm, etc).
+See https://github.com/ggml-org/llama.cpp/blob/master/docs/build.md for full build docs.
 
 ## Bundled Scripts
 
