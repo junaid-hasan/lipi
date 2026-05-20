@@ -19,7 +19,8 @@ See [SKILL.md](./SKILL.md) for the full agent-facing documentation.
 pip install -r requirements.txt  # includes pypdfium2, pillow, requests, huggingface_hub
 npm install                      # unified, remark-*, rehype-*, katex
 
-# 2. Build llama-server from https://github.com/ggml-org/llama.cpp and ensure it's on PATH
+# 2. Build llama-server and ensure it's on PATH
+#    https://github.com/ggml-org/llama.cpp — see table below
 
 # 3. Download GGUF models (~3 GB)
 python3 scripts/setup.py
@@ -32,6 +33,18 @@ python3 scripts/run_translate.py document.pdf --output-dir output/
 
 # 6. Open output/document.translated.styled.html
 ```
+
+### Building llama-server
+
+| OS | Command |
+|----|---------|
+| macOS | `cmake -B build && cmake --build build --config Release` |
+| Linux (CPU) | `cmake -B build && cmake --build build --config Release` |
+| Linux (NVIDIA) | `cmake -B build -DGGML_CUDA=ON && cmake --build build --config Release` |
+| Linux (AMD) | `cmake -B build -DGGML_HIP=ON && cmake --build build --config Release` |
+| Windows | `cmake -B build && cmake --build build --config Release` (requires VS Build Tools) |
+
+Build from https://github.com/ggml-org/llama.cpp. GPU backends require the vendor toolkit installed (CUDA Toolkit, ROCm, etc).
 
 ## Bundled Scripts
 
