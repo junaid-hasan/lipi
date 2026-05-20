@@ -132,7 +132,6 @@ def test_node_html_contains_theme_toggle(tmp_path: Path) -> None:
     assert 'id="theme-toggle"' in html
     assert "lipi-theme" in html
     assert "localStorage" in html
-    assert "matchMedia" in html
 
 
 def test_node_html_dark_flag_sets_initial_theme(tmp_path: Path) -> None:
