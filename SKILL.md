@@ -1,51 +1,32 @@
 ---
 name: lipi
 description: >
-  OCR and translate academic PDFs locally using GGUF models, producing
-  markdown + HTML with preserved math, tables, and figures. Use when the
-  user needs OCR or translation of a PDF/image and the content is not
-  available as plain text.
+  OCR and translate academic PDFs locally using GGUF models, producing markdown + HTML with
+  preserved math, tables, and figures. Use when the user needs OCR or translation of a PDF
+  or image and the content is not available as plain text.
 ---
 
-# lipi — OCR and Translation Skill
+# Lipi — Local OCR and Translation
 
-**lipi** extracts text from academic PDFs via local OCR, translates it to English, and renders the result as standalone HTML. Everything runs locally with GGUF models — no cloud services required.
+Lipi converts PDFs to page images, runs local OCR via a GGUF vision model, translates to the
+user's preferred language via a GGUF text model, and renders standalone HTML. Everything runs
+on-device — no cloud required.
 
-## When to use this skill
+## Required Execution Order
 
-Invoke lipi when the user needs to:
-- OCR a scanned or digital-born academic PDF (Latin-script languages)
-- Translate an academic paper to English while preserving math, tables, and figures
-- Get a standalone HTML version of a paper with embedded images
-- Process non-English historical/scientific documents (Italian, French, German, Latin, Russian)
+Always follow this order:
 
-Default behavior: run OCR-only unless the user explicitly asks for translation. Translation target is configurable (defaults to English).
+1. Check whether dependencies are installed: `pypdfium2` (pip), `node`, `llama-server`.
+2. If `llama-server` is missing, stop and ask the user to install it.
+3. If models are missing, run `python3 <lipi-root>/scripts/setup.py`.
+4. If the server is not running on localhost, start it: `python3 <lipi-root>/scripts/serve.py start`.
+5. Only after the server is ready, proceed to OCR or translation.
 
-## Trigger rules
+If the server is already running on localhost, `run_translate.py` and `run_ocr.py` detect it and
+will not start a second instance. They will, however, verify the model backends are responsive
+before proceeding. A crashed backend triggers an automatic server restart.
 
-Trigger this skill when all are true:
-- The user provides a PDF or image that needs OCR or translation.
-- The content cannot be obtained from an existing plain-text source.
-- The user wants rendered output (markdown/HTML) or translated English output.
-
-Do NOT trigger when:
-- The document text is already available in plain text.
-- The user is asking for unrelated coding tasks or UI work.
-- The task is about cloud OCR APIs instead of local processing.
-
-## Dependencies
-
-| Dependency | Purpose | How to install |
-|---|---|---|
-| `pypdfium2` (pip) | PDF → page images | `pip install pypdfium2>=4.0.0` |
-| `python` ≥ 3.10 | All Python scripts | Already installed on most systems |
-| `node` ≥ 18 | HTML rendering (remark/rehype pipeline) | `nvm install 18` |
-| `llama-server` | OCR and translation inference | Build from `tools/llama.cpp/` or download prebuilt |
-| GGUF models | ~3 GB total (OCR + translation) | Run `python3 setup.py` |
-| `pip` packages | `pip install -r requirements.txt` | pillow, rich, requests, huggingface_hub, pypdfium2 |
-| `npm` packages | `npm install` | unified, remark-*, rehype-*, katex |
-
-## Setup procedure
+## Setup
 
 ```bash
 # 1. Install Python dependencies
@@ -54,16 +35,16 @@ pip install -r requirements.txt
 # 2. Install Node dependencies
 npm install
 
-# 3. Download models (~3 GB) to <lipi-root>/models
+# 3. Download models (~3 GB) to models/
 python3 <lipi-root>/scripts/setup.py
 
 # 3b. Configure preferred output language (optional)
-# Check if prompts/languages.json exists. If not, ask the user:
+# Check prompts/languages.json. If missing, ask the user:
 #   "What language should translations be output in?
 #    (e.g., English, Chinese, French, Japanese, Arabic, Russian)"
 # If the user specifies a language, create prompts/languages.json with
-# that as preferred_language. If "English" or no answer, proceed with
-# the built-in English default — no file needed.
+# preferred_language set to that value. If "English" or no answer,
+# proceed with the built-in English default — no file needed.
 
 # 4. Start the inference server
 python3 <lipi-root>/scripts/serve.py start
@@ -72,196 +53,175 @@ python3 <lipi-root>/scripts/serve.py start
 python3 <lipi-root>/scripts/serve.py status
 ```
 
-## First-run notes
+## Bundled Tools
 
-- `llama-server` must be installed (build `llama.cpp`) and on your PATH.
-- Models download on first use if not present — stored in <lipi-root>/models and the first run can take a while.
-- When the host is localhost, `run_ocr.py` and `run_translate.py` auto-start
-  `llama-server` if it is not running, and auto-stop it when finished.
+### `run_translate.py` — Full OCR + translate + validate + render
 
-## Skill root & path rules
+```bash
+python3 <lipi-root>/scripts/run_translate.py document.pdf --output-dir output/
+python3 <lipi-root>/scripts/run_translate.py document.pdf --source-language German --target-language English
+```
 
-- `<lipi-root>` is the directory containing this `SKILL.md`.
-- Always call scripts by absolute path (do not rely on current working directory).
+Flags: `--output-dir`, `--host`, `--pages`, `--source-language`, `--target-language`, `--max-tokens`,
+`--dpi`, `--render-overlay`, `--no-html`, `--no-auto-start`
 
-## Scripts reference
+Auto-starts / auto-stops `llama-server` on localhost. Runs multi-sample language detection when
+`--source-language` is omitted. Source and target languages are normalized through
+`prompts/languages.json`. A translation metadata footer is appended to translated output.
+
+### `run_ocr.py` — OCR-only pipeline
+
+```bash
+python3 <lipi-root>/scripts/run_ocr.py document.pdf --output-dir output/ --dpi 200
+python3 <lipi-root>/scripts/run_ocr.py document.pdf --pages 1-10 --no-html
+```
+
+Flags: `--output-dir`, `--host`, `--pages`, `--max-tokens`, `--dpi`, `--render-overlay`,
+`--no-html`, `--no-auto-start`
+
+Skips blank pages. Produces raw and rendered markdown plus HTML.
 
 ### `pdf_to_images.py` — PDF → page images
-```
+
+```bash
 python3 <lipi-root>/scripts/pdf_to_images.py input.pdf --output-dir output/ --dpi 200
 python3 <lipi-root>/scripts/pdf_to_images.py https://example.com/paper.pdf --pages 1-5
 ```
-Flags: `--dpi`, `--format` (png/jpeg), `--pages N-M`, `--first-page`, `--last-page`
+
+Flags: `--dpi` (default 200), `--format` (png / jpeg), `--pages N-M`, `--first-page`, `--last-page`
+
+Renders pages via pypdfium2 — no system dependencies. Parallel rendering at 75% of CPU cores.
 
 ### `ocr.py` — OCR a page image
-```
+
+```bash
 python3 <lipi-root>/scripts/ocr.py page_0001.png page_0002.png --host http://127.0.0.1:8080
 ```
-Flags: `--host`, `--model` (default: OCR_BBOX_4_8), `--max-tokens`
-Uses streaming SSE; outputs markdown with bbox annotations.
 
-### `language_sampler.py` — Pick representative pages for language detection
-```python
-from language_sampler import sample_pages_for_language_detection, create_seeded_rng
-```
-No CLI; library-only. Used internally by the translation pipeline.
+Flags: `--host`, `--model` (default OCR_BBOX_4_8), `--max-tokens`
 
-### `render_bboxes.py` — Parse bbox annotations, crop images
-```
-python3 <lipi-root>/scripts/render_bboxes.py input.md --page-image page_0001.png=path/to/page.png --output-dir assets/
-```
-Flags: `--page-image PAGE=PATH` (repeatable), `--output-markdown`, `--render-overlay`
+Streaming SSE; outputs markdown with bbox annotations. Retries with escalating max_tokens on
+unbalanced math.
 
-### `translate.py` — Translate markdown to English
-```
-python3 <lipi-root>/scripts/translate.py input.md --host http://127.0.0.1:8080 --max-tokens 2048
-```
-Flags: `--host`, `--model` (default: TRANSLATION), `--max-tokens`, `--source-language`, `--target-language`, `--output`
+### `translate.py` — Translate markdown
 
-### Prompt customization
+```bash
+python3 <lipi-root>/scripts/translate.py input.md --host http://127.0.0.1:8080 \
+  --source-language French --target-language Chinese
+```
 
-- Translation prompts live in `prompts/translation.json` (loaded when present, otherwise built-in defaults are used).
-- `--source-language` flag sets source language (normalized via `languages.json` aliases).
-- `--target-language` flag sets target language (default: `languages.json` preferred_language, then English).
-- Language configuration (supported languages, aliases, preferred target) lives in `prompts/languages.json`.
-- Unknown language values exit with an error listing valid language names.
-- Source-equals-target skips translation (e.g., French→French).
-- Unknown source language skips translation with a warning.
-- A translation metadata footer (`<!-- translation-footer -->`) is appended to translated markdown/HTML.
-
-### `validate_translation.py` — Structural validation
-```python
-from validate_translation import validate_translation
-result = validate_translation(source, translated)
-```
-No CLI; library-only. Checks math, tables, separators, image refs.
-
-### `run_ocr.py` — Full OCR pipeline
-```
-python3 <lipi-root>/scripts/run_ocr.py document.pdf --output-dir output/ --pages 1-5 --dpi 200
-```
-Flags: `--host`, `--pages`, `--max-tokens`, `--dpi`, `--render-overlay`, `--no-html`, `--no-auto-start`
-Notes: auto-starts/auto-stops `llama-server` on localhost, and renders HTML by default.
-
-### `run_translate.py` — Full OCR + translate pipeline
-```
-python3 <lipi-root>/scripts/run_translate.py document.pdf --source-language French --target-language Chinese --output-dir output/
-```
-Flags: `--host`, `--pages`, `--source-language` (force source language, skip detection), `--target-language` (target for translation), `--max-tokens`, `--dpi`, `--render-overlay`, `--no-html`, `--no-auto-start`
-Notes: auto-starts/auto-stops `llama-server` on localhost, renders HTML by default. Multi-sample language detection runs when `--source-language` is omitted. Source and target languages are normalized through `prompts/languages.json`. Old `--language` flag is removed.
-
-### `render_html.js` — Markdown → standalone HTML
-```
-node <lipi-root>/scripts/render_html.js input.md --output output.html [--dark]
-```
-Flags: `--output`, `--dark` (dark mode variant)
+Flags: `--host`, `--model` (default TRANSLATION), `--max-tokens`, `--source-language`,
+`--target-language`, `--output`
 
 ### `serve.py` — Server lifecycle
+
+```bash
+python3 <lipi-root>/scripts/serve.py start
+python3 <lipi-root>/scripts/serve.py stop
+python3 <lipi-root>/scripts/serve.py status
+python3 <lipi-root>/scripts/serve.py restart
 ```
-python3 <lipi-root>/scripts/serve.py start    # Start daemon
-python3 <lipi-root>/scripts/serve.py stop     # Stop daemon
-python3 <lipi-root>/scripts/serve.py status   # Check status
-python3 <lipi-root>/scripts/serve.py restart  # Restart
-```
+
 Flags: `--port`, `--parallel`, `--low-vram`
 
-### `setup.py` — Download GGUF models
-```
+Model health check (`check_model_ready`) verifies backends respond to inference requests before
+the pipeline proceeds.
+
+### Other tools
+
+```bash
 python3 <lipi-root>/scripts/setup.py [--force]
+python3 <lipi-root>/scripts/calibrate_blank_detector.py pages/ [--threshold 12.0]
+node <lipi-root>/scripts/render_html.js input.md --output output.html [--dark]
 ```
-Flags: `--models-dir`, `--skip-verify`, `--force`, `--hf-token`
 
-## Output contract
+- `validate_translation.py`, `language_sampler.py`, `blank_page_detector.py`, `math_validator.py`,
+  `utils.py`: library-only modules used internally by the pipelines.
+- `render_bboxes.py`: parse bbox annotations, crop images, generate overlays.
+- `calibrate_blank_detector.py`: report per-image std-dev values to help tune the blank-page
+  threshold for unusual document types (newsprint, manuscripts, low-contrast scans).
 
-After running `run_translate.py`, the output directory contains (translated files include a metadata footer):
+## Trigger Rules
+
+Trigger this skill when all are true:
+
+- The user provides a PDF or image that needs OCR or translation.
+- The content cannot be obtained from an existing plain-text source.
+- The user wants rendered output (markdown / HTML) or translated output.
+
+Do NOT trigger when:
+
+- The document text is already available in plain text.
+- The user is asking for unrelated coding tasks or UI work.
+- The task is about cloud OCR APIs instead of local processing.
+
+## Language Handling
+
+- `prompts/languages.json` stores supported languages, ISO aliases, and `preferred_language`.
+- `--source-language French --target-language Chinese` overrides config.
+- Language detection uses multi-sample agreement (3 pages, majority vote, core-language fallback).
+- Source-equals-target skips translation entirely.
+- Unknown source language skips translation with a warning.
+- A translation metadata footer documents the translation direction and verification status.
+
+## Output Contract
 
 ```
 {output_dir}/
   {stem}.ocr.raw.md              # Raw OCR with bbox coordinates
   {stem}.ocr.md                  # Rendered OCR with crop image links
-  {stem}.translated.raw.md       # Raw translation
-  {stem}.translated.md           # Rendered translation
+  {stem}.translated.raw.md       # Raw translation (+ footer)
+  {stem}.translated.md           # Rendered translation (+ footer)
   assets/                        # Cropped bbox images
-    doc-image-pNNN-MMM.png
   pages/                         # Rendered PDF page images
-    page_0001.png ...
-  {stem}.ocr.styled.html         # Styled HTML (Node renderer)
-  {stem}.ocr.plain.html          # Plain HTML (Pandoc renderer)
-  {stem}.translated.styled.html  # Styled HTML (Node renderer)
-  {stem}.translated.plain.html   # Plain HTML (Pandoc renderer)
-  validation_report.json         # Per-page validation status + output verification
+  {stem}.ocr.styled.html         # Styled HTML (Node)
+  {stem}.ocr.plain.html          # Plain HTML (Pandoc)
+  {stem}.translated.styled.html  # Styled HTML (Node)
+  {stem}.translated.plain.html   # Plain HTML (Pandoc)
+  validation_report.json         # Per-page status, output verification, summary
 ```
 
-### Translation metadata footer
+The validation report tracks per-page status (`ok` / `failed` / `skipped` / `retried`), attempts,
+warnings, and a summary. It also includes `output_verification` (whether the translated output
+language matches the target).
 
-Translated markdown files (`.translated.raw.md`, `.translated.md`) and their HTML renders contain a footer block:
+## Translation Metadata Footer
+
+Translated markdown and HTML carry a footer:
+
 ```markdown
 <!-- translation-footer -->
 **Translation:** French → Chinese — verified ✓
 <!-- /translation-footer -->
 ```
-The footer documents the translation direction and output verification status. Variants include:
-- `verified ✓` — output language matches target
-- `⚠ output detected as X, review needed` — model translated to wrong language
-- `translation skipped` — source and target are the same language
-- `could not detect source language` — detection failed
 
-OCR-only output (`.ocr.raw.md`, `.ocr.md`) does NOT receive a footer.
+Variants: `verified ✓`, `⚠ output detected as X, review needed`, `translation skipped`,
+`could not detect source language`, `verification inconclusive`.
+
+OCR-only output does not receive a footer.
 
 ## Tunable Parameters
 
-These constants control pipeline behaviour. Change them by editing the source file directly.
+These constants can be changed by editing the source file.
 
-### Blank page detection
+| Parameter | File | Variable | Default | Purpose |
+|-----------|------|----------|---------|---------|
+| Blank threshold | `blank_page_detector.py` | `_BLANK_STD_THRESHOLD` | 12.0 | Std-dev below this → page is blank (range 8–20) |
+| OCR retry tokens | `ocr.py` | `_RETRY_MAX_TOKENS` | [1280, 1408, 1500] | Escalating max_tokens on unbalanced math |
+| Noop similarity | `validate_translation.py` | `NOOP_SIMILARITY_THRESHOLD` | 0.80 | Above this ratio → flagged as untranslated |
+| Context length | `lighton-router.ini` | `c` | OCR: 4096, TRANSLATION: 2048 | Lower for ≤3 GB VRAM |
 
-| | |
-|---|---|
-| **File** | `scripts/blank_page_detector.py` |
-| **Variable** | `_BLANK_STD_THRESHOLD` |
-| **Default** | `12.0` |
-| **Range** | 8–20 (lower = more aggressive blank detection) |
-| **Tuned on** | 2 scanned PDFs (one typeset, one handwritten) |
+Use `calibrate_blank_detector.py` to tune the blank threshold for your document corpus.
+After changing `lighton-router.ini`, restart the server.
 
-A page is classified as blank when its pixel standard deviation falls below this threshold. Increase the value if content pages are incorrectly marked blank; decrease it if blank pages (with faint stains, bleed-through, or scanner noise) are being OCR'd as content. Use `calibrate_blank_detector.py` to find the right value for your documents.
+## Conservatism Rules
 
-### OCR retry escalation
-
-| | |
-|---|---|
-| **File** | `scripts/ocr.py` |
-| **Variable** | `_RETRY_MAX_TOKENS` |
-| **Default** | `[1280, 1408, 1500]` |
-| **Ceiling** | 1500 (per GGUF community guidance — exceeding this causes repetition in LightOnOCR-2) |
-
-When OCR output has unbalanced math delimiters (e.g., an unclosed `$`), the pipeline retries with escalating `max_tokens` to give the model more room. The three values are used in order; if all three fail, the last result is returned with a warning. Should rarely fire when context length is set to 4096. If it fires frequently, your pages may be too dense for the model — try a lower DPI or split very long pages.
-
-### Translation noop similarity
-
-| | |
-|---|---|
-| **File** | `scripts/validate_translation.py` |
-| **Variable** | `NOOP_SIMILARITY_THRESHOLD` |
-| **Default** | `0.80` |
-| **Range** | 0.50–0.95 |
-
-Flags a translation as untranslated if more than 80% of characters are identical to the source. May false-positive on bilingual documents where Latin/Greek technical terminology is preserved verbatim in the translation. Lower the threshold to be more lenient; raise it to be stricter about catching untranslated output.
-
-### Context length
-
-| | |
-|---|---|
-| **File** | `lighton-router.ini` |
-| **Variable** | `c` under `[OCR_BBOX_4_8]` and `[TRANSLATION]` |
-| **Defaults** | OCR: 4096, TRANSLATION: 2048 |
-| **VRAM** | ~3 GB total with both models at these sizes |
-
-Controls how many tokens the model can attend to. Higher values allow processing denser pages and longer translations but consume more VRAM. For systems with ≤3 GB VRAM, lower TRANSLATION to 1024 and OCR to 2048. CPU-only users can leave both at 4096 since RAM is not the constraint.
-
-After changing `lighton-router.ini`, restart the server: `python3 scripts/serve.py restart`.
-
-## Conservatism rules
-
-1. **Do not invent text.** If a region is unreadable, mark it as `[unreadable]`.
-2. **Preserve structure.** Math, tables, and image references must survive translation intact.
-3. **Separate observation from inference.** The OCR output is what the model sees. Translations are what it produces. Don't blur the boundary.
-4. **Validate and retry.** Structural validation runs after every translation. Corrupted output triggers retry with escalating safeguards.
+1. Do not invent text. Mark unreadable regions as `[unreadable]`.
+2. Preserve structure: math, tables, and image references must survive translation intact.
+3. Separate observation from inference: OCR output is what the model sees; translations are what
+   it produces.
+4. Validate and retry: structural validation runs after every translation; corrupted output
+   triggers retry with escalating safeguards.
+5. OCR failures are tracked and reported in the validation report. Pages that fail OCR are marked
+   `"failed"` — they are never passed to the translation model.
+6. The pre-flight model health check catches crashed backends before burning time on HTTP 500 errors.

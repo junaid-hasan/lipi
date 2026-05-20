@@ -1,25 +1,98 @@
 # Lipi
 
-Read and translate academic PDFs in your favorite language, fully local (no cloud).
+OCR and translate academic PDFs locally. Fully offline — no cloud required.
 
-## Installation
+## Overview
 
-Hand off `SKILL.md` to your favorite agent. It walks through dependencies, llama.cpp setup,
-model downloads, and running the scripts end-to-end.
+Lipi converts PDFs to page images, runs local OCR via a GGUF vision model, translates to the user's
+preferred language via a GGUF text model, and renders standalone HTML with preserved math, tables,
+and figures. Everything runs on-device through `llama-server`.
 
-## Usage
+Primary script: `run_translate.py` (OCR → translate → validate → render).
 
-Tell your agent what to OCR/translate and share the PDF path. The skill handles the rest.
+See [SKILL.md](./SKILL.md) for the full agent-facing documentation.
 
-## Minimal manual (optional)
+## Quick Start
 
-From the `lipi` repo root:
+```bash
+# 1. Install dependencies
+pip install -r requirements.txt  # includes pypdfium2, pillow, requests, huggingface_hub
+npm install                      # unified, remark-*, rehype-*, katex
 
-1. Install deps: `poppler-utils`, `node`, and `llama.cpp` (`llama-server` on PATH).
-2. Install packages: `pip install -r requirements.txt` and `npm install`.
-3. Download models (stored in `models/`): `python3 scripts/setup.py`.
-4. OCR: `python3 scripts/run_ocr.py <pdf> --output-dir <out>`.
-5. Translate: `python3 scripts/run_translate.py <pdf> --language it --output-dir <out>`.
-6. Open `*.styled.html` (HTML is auto-generated; pandoc is optional).
+# 2. Build llama-server (from llama.cpp) and ensure it's on PATH
 
-See `SKILL.md` for the full agent instructions and script reference.
+# 3. Download GGUF models (~3 GB)
+python3 scripts/setup.py
+
+# 4. Start inference server
+python3 scripts/serve.py start
+
+# 5. Translate a PDF
+python3 scripts/run_translate.py document.pdf --output-dir output/
+
+# 6. Open output/document.translated.styled.html
+```
+
+## Bundled Scripts
+
+| Script | Purpose |
+|--------|---------|
+| `run_translate.py` | Full OCR + translate + validate + render pipeline |
+| `run_ocr.py` | OCR-only pipeline (PDF → markdown → HTML) |
+| `pdf_to_images.py` | Convert PDF (file or URL) to per-page PNG/JPEG via pypdfium2 |
+| `ocr.py` | Stream OCR from a single page image via llama-server SSE |
+| `translate.py` | Translate markdown pages via llama-server |
+| `validate_translation.py` | Structural validation: math, tables, separators, image refs |
+| `render_bboxes.py` | Parse bbox annotations, crop images, render overlays |
+| `render_html.js` | Convert markdown to standalone HTML with CSS (Node) |
+| `blank_page_detector.py` | Classify pages as blank or content-bearing |
+| `calibrate_blank_detector.py` | Report per-image std-dev to help tune the blank threshold |
+| `language_sampler.py` | Pick representative pages for language detection |
+| `serve.py` | Start / stop / status / restart for the llama-server daemon |
+| `setup.py` | Download GGUF models from HuggingFace Hub |
+| `math_validator.py` | Check for balanced math delimiters |
+| `utils.py` | Shared helpers (nested dict traversal) |
+
+## Language Configuration
+
+`prompts/languages.json` defines all supported languages, ISO aliases, and the user's
+`preferred_language` (default: English). Pass `--source-language` / `--target-language` on the
+CLI to override.
+
+Translation is skipped when source equals target. A metadata footer in the output marks the
+translation direction and verification status.
+
+## Server Lifecycle
+
+- `run_ocr.py` and `run_translate.py` auto-start `llama-server` when running on localhost.
+- A pre-flight model health check verifies the backend actually responds before starting work.
+- If a model backend has crashed, the pipeline stops the stale server and starts a fresh one.
+- The server is only auto-stopped when the pipeline started it — an already-running server is
+  left untouched.
+- Use `--no-auto-start` to disable server lifecycle management entirely.
+
+## Output Contract
+
+```
+{output_dir}/
+  {stem}.ocr.raw.md              # Raw OCR with bbox coordinates
+  {stem}.ocr.md                  # Rendered OCR with crop image links
+  {stem}.translated.raw.md       # Raw translation (+ footer)
+  {stem}.translated.md           # Rendered translation (+ footer)
+  assets/                        # Cropped bbox images
+  pages/                         # Rendered PDF page images
+  {stem}.ocr.styled.html         # Styled HTML (Node renderer)
+  {stem}.ocr.plain.html          # Plain HTML (Pandoc renderer)
+  {stem}.translated.styled.html  # Styled HTML (Node renderer)
+  {stem}.translated.plain.html   # Plain HTML (Pandoc renderer)
+  validation_report.json         # Per-page status, output verification, summary
+```
+
+## Conservatism Rules
+
+1. Do not invent text. Mark unreadable regions as `[unreadable]`.
+2. Preserve structure: math, tables, and image references must survive translation intact.
+3. Separate observation from inference: OCR output is what the model sees; translations are what it
+   produces.
+4. Validate and retry: structural validation runs after every translation; corrupted output
+   triggers retry with escalating safeguards.
