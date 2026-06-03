@@ -1,0 +1,32 @@
+# =============================================================================
+# GPU override for Lipi — enables CUDA-accelerated llama-server
+# =============================================================================
+#
+# Use with:
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d
+#
+# Prerequisites:
+#   - NVIDIA Container Toolkit installed on the host
+#     https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html
+#   - nvidia-docker2 or nvidia-container-runtime configured
+# =============================================================================
+
+services:
+  lipi:
+    build:
+      args:
+        # Switch to CUDA build for llama-server
+        TARGET_GPU: "cuda"
+    image: lipi:cuda
+    # ── NVIDIA GPU access ──────────────────────────────────────────────────
+    runtime: nvidia
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+      - NVIDIA_DRIVER_CAPABILITIES=compute,utility
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

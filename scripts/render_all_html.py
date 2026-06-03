@@ -85,10 +85,24 @@ def _pandoc_render(input_md: Path, output_html: Path) -> None:
     tmp_md = input_md.with_suffix(".pre.md")
     tmp_md.write_text(processed, encoding="utf-8")
 
+    # Pandoc ≤ 2.9 does not support tex_math_dollars with gfm;
+    # use gfm+raw_html and rely on the $…$ being passed through to KaTeX.
+    from_format = "gfm+tex_math_dollars+raw_html"
+    try:
+        import subprocess
+        result = subprocess.run(
+            ["pandoc", "--version"], capture_output=True, text=True
+        )
+        ver = result.stdout.split()[1]
+        if tuple(int(x) for x in ver.split(".")[:2]) < (2, 10):
+            from_format = "gfm+raw_html"
+    except Exception:
+        pass
+
     cmd = [
         "pandoc", str(tmp_md),
         "--standalone",
-        "--from", "gfm+tex_math_dollars+raw_html",
+        "--from", from_format,
         "--katex",
         "--template", str(TEMPLATES / "pandoc.html"),
         "-o", str(output_html),

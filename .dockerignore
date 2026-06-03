@@ -1,0 +1,57 @@
+# ── Secrets ──────────────────────────────────────────────────────────────────
+.env
+**/*.pem
+**/*.key
+**/*.crt
+**/*.p12
+**/id_*sa*
+**/*.secret
+**/credentials
+
+# ── Python virtualenvs ───────────────────────────────────────────────────────
+.venv/
+venv/
+**/__pycache__/
+**/*.py[cod]
+**/*.egg-info/
+**/*.egg
+dist/
+build/
+
+# ── Node ─────────────────────────────────────────────────────────────────────
+node_modules/
+.pnpm-store/
+npm-debug.log*
+
+# ── Generated pipeline output (mounted as volumes) ──────────────────────────
+output/
+tmp/
+models/
+
+# ── IDE / Editor ─────────────────────────────────────────────────────────────
+.vscode/
+.idea/
+**/*.swp
+**/*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# ── Git / CI ────────────────────────────────────────────────────────────────
+.git/
+.gitignore
+.github/
+
+# ── Test files (not needed at runtime) ──────────────────────────────────────
+tests/
+.pytest_cache/
+coverage/
+
+# ── Documentation (not needed in image) ─────────────────────────────────────
+issues/
+references/
+SKILL.md
+
+# ── Generated assets (handled by scripts at runtime) ────────────────────────
+**/*.assets/
+**/*.pages/

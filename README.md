@@ -47,6 +47,89 @@ python3 scripts/run_translate.py document.pdf --output-dir output/
 Build from https://github.com/ggml-org/llama.cpp. GPU backends require the vendor toolkit installed (CUDA Toolkit, ROCm, etc).
 See https://github.com/ggml-org/llama.cpp/blob/master/docs/build.md for full build docs.
 
+## Docker
+
+Lipi ships with a multi-stage Dockerfile that builds llama-server from source,
+installs all Python + Node.js dependencies, and bundles the application scripts.
+
+### Prerequisites
+
+- [Docker](https://docs.docker.com/engine/install/) ≥ 24
+- [Docker Compose](https://docs.docker.com/compose/install/) v2 (built into Docker Desktop)
+- 16 GB+ RAM recommended
+- NVIDIA Container Toolkit (optional, for GPU acceleration):
+  https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/
+
+### CPU (quick start)
+
+```bash
+# 1. Prepare directories
+mkdir -p input output models tmp
+
+# 2. Copy your PDFs into input/
+cp /path/to/paper.pdf input/
+
+# 3. Place GGUF models in models/ (or let setup.py download them)
+#    See lighton-router.ini for the expected model names.
+
+# 4. Build the image and start llama-server
+LLAMA_CPP_REV=9487 docker compose up -d
+
+# 5. Run the pipeline
+docker compose exec lipi scripts/run_translate.py /input/paper.pdf --output-dir /app/output
+
+# 6. Retrieve results — they're in output/ on the host
+ls -la output/
+
+# 7. Stop the server
+docker compose down
+```
+
+### GPU (NVIDIA CUDA)
+
+```bash
+# Build with CUDA support and start the server
+docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d
+
+# Run a translation
+docker compose exec lipi scripts/run_translate.py /input/paper.pdf --output-dir /app/output
+```
+
+### One-shot translation (profile)
+
+```bash
+# Run a single translation and exit (server stays running)
+docker compose run --rm translate
+```
+
+### Custom llama.cpp revision
+
+To pin a specific llama.cpp build revision, pass `LLAMA_CPP_REV` as a build arg:
+
+```bash
+LLAMA_CPP_REV=9487 docker compose build
+```
+
+### Environment variables
+
+Copy `.env.example` to `.env` and edit:
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `LLAMA_SERVER_HOST` | `http://127.0.0.1:8080` | Inference server URL |
+| `LIGHTON_MODELS_DIR` | `/app/models` | GGUF model directory |
+| `HF_TOKEN` | — | HuggingFace token (for gated models) |
+
+### Image structure
+
+| Layer | Contents |
+|-------|----------|
+| `builder-cpu` / `builder-cuda` | llama.cpp compilation → `llama-server` binary |
+| `final` | Ubuntu 22.04, Python 3 + Node.js, pip/npm deps, lipi scripts |
+| Volume `./models` | GGUF model files (~3 GB each) |
+| Volume `./output` | Generated HTML, markdown, page images, assets |
+| Volume `./input` | Source PDFs (read-only)
+
 ## Bundled Scripts
 
 | Script | Purpose |

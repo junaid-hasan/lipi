@@ -1,0 +1,104 @@
+# =============================================================================
+# Lipi — OCR + translation pipeline for scientific PDFs
+# =============================================================================
+#
+# Usage:
+#   docker compose build       # Build the image (CPU default)
+#   docker compose up -d       # Start llama-server daemon
+#   docker compose exec lipi scripts/run_translate.py document.pdf
+#   docker compose down        # Stop the server
+#
+# GPU acceleration (NVIDIA):
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d
+#
+# Models are stored in ./models/ and mounted into the container.
+# Downloaded models persist across container restarts.
+#
+# =============================================================================
+
+services:
+  lipi:
+    build:
+      context: .
+      args:
+        # llama.cpp revision (just the number, e.g. "9487" for tag b9487)
+        LLAMA_CPP_REV: "9487"
+        # Set to "cuda" for NVIDIA GPU builds (use with compose override)
+        TARGET_GPU: "cpu"
+    image: lipi:latest
+    container_name: lipi
+    init: true
+    stdin_open: true
+    tty: true
+
+    # ── Mounts ─────────────────────────────────────────────────────────────
+    volumes:
+      # PDFs you want to process — mount them here, then reference e.g.
+      #   docker compose exec lipi scripts/run_translate.py /input/paper.pdf
+      - ./input:/input:ro
+
+      # Output directory (HTML, markdown, assets)
+      - ./output:/app/output
+
+      # Pre-downloaded GGUF models (avoids re-downloading on every run)
+      - ./models:/app/models
+
+      # Temporary workspace
+      - ./tmp:/app/tmp
+
+    # ── Environment ─────────────────────────────────────────────────────────
+    env_file:
+      - path: .env
+        required: false
+
+    environment:
+      # Defaults — override via .env or here
+      LIGHTON_MODELS_DIR: /app/models
+      LLAMA_SERVER_HOST: http://127.0.0.1:8080
+
+    # ── Ports (llama-server API) ───────────────────────────────────────────
+    ports:
+      - "8080:8080"
+
+    # ── Resource limits (adjust to your system) ────────────────────────────
+    deploy:
+      resources:
+        limits:
+          memory: 16G
+        reservations:
+          memory: 8G
+
+    # ── Command: start llama-server by default ─────────────────────────────
+    command: ["scripts/serve.py", "start", "--port", "8080"]
+
+  # ── One-shot translation helper ──────────────────────────────────────────
+  #   docker compose run --rm translate document.pdf
+  translate:
+    build:
+      context: .
+      args:
+        LLAMA_CPP_REV: "9487"
+        TARGET_GPU: "cpu"
+    image: lipi:latest
+    container_name: lipi-translate
+    init: true
+    profiles:
+      - one-shot
+    volumes:
+      - ./input:/input:ro
+      - ./output:/app/output
+      - ./models:/app/models
+      - ./tmp:/app/tmp
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      LIGHTON_MODELS_DIR: /app/models
+      LLAMA_SERVER_HOST: http://llama-server:8080
+    depends_on:
+      - lipi
+    command: ["scripts/run_translate.py", "/input/paper.pdf", "--output-dir", "/app/output"]
+
+networks:
+  default:
+    name: lipi-network
