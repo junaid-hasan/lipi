@@ -29,6 +29,8 @@ before proceeding. A crashed backend triggers an automatic server restart.
 
 ## Setup
 
+### Native (no Docker)
+
 ```bash
 # 1. Install Python dependencies
 pip install -r requirements.txt
@@ -53,6 +55,27 @@ python3 <lipi-root>/scripts/serve.py start
 # 5. Verify
 python3 <lipi-root>/scripts/serve.py status
 ```
+
+### Docker
+
+If Docker is available, use the pre-built image instead of installing
+dependencies and llama-server manually. See [README.md](./README.md#docker).
+
+```bash
+# Build (first time: ~10 min), download models, start server
+docker compose build
+docker compose run --rm lipi python3 scripts/setup.py
+docker compose up -d
+
+# Run pipeline on a PDF
+docker compose exec lipi python3 scripts/run_translate.py /input/paper.pdf --output-dir /app/output
+
+# Stop
+docker compose down
+```
+
+All commands below work identically inside the container via
+`docker compose exec lipi python3 scripts/<tool>.py ...`.
 
 ## Bundled Tools
 

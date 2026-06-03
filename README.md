@@ -57,33 +57,42 @@ installs all Python + Node.js dependencies, and bundles the application scripts.
 - [Docker](https://docs.docker.com/engine/install/) ≥ 24
 - [Docker Compose](https://docs.docker.com/compose/install/) v2 (built into Docker Desktop)
 - 16 GB+ RAM recommended
+- **Disk**: at least 10 GB free (image ~900 MB + GGUF models ~3 GB)
 - NVIDIA Container Toolkit (optional, for GPU acceleration):
   https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/
 
-### CPU (quick start)
+### Quick start
 
 ```bash
-# 1. Prepare directories
+# 1. Prepare directories and env
 mkdir -p input output models tmp
+cp .env.example .env          # edit HF_TOKEN if using gated models
 
 # 2. Copy your PDFs into input/
 cp /path/to/paper.pdf input/
 
-# 3. Place GGUF models in models/ (or let setup.py download them)
-#    See lighton-router.ini for the expected model names.
+# 3. Build the Docker image (first time: ~10 min — compiles llama.cpp)
+LLAMA_CPP_REV=9487 docker compose build
 
-# 4. Build the image and start llama-server
-LLAMA_CPP_REV=9487 docker compose up -d
+# 4. Download GGUF models (~3 GB) into ./models/
+docker compose run --rm lipi python3 scripts/setup.py
 
-# 5. Run the pipeline
+# 5. Start the inference server
+docker compose up -d
+
+# 6. Run the pipeline
 docker compose exec lipi scripts/run_translate.py /input/paper.pdf --output-dir /app/output
 
-# 6. Retrieve results — they're in output/ on the host
-ls -la output/
+# 7. Open the output HTML
+docker compose exec lipi ls /app/output/*.html
+# Open output/*.plain.html (recommended) or output/*.styled.html from the host
 
-# 7. Stop the server
+# 8. Stop the server
 docker compose down
 ```
+
+> **First build is slow** because it compiles llama.cpp from source.
+> Subsequent builds reuse the cached builder stage and take seconds.
 
 ### GPU (NVIDIA CUDA)
 
@@ -94,6 +103,16 @@ docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d
 # Run a translation
 docker compose exec lipi scripts/run_translate.py /input/paper.pdf --output-dir /app/output
 ```
+
+### Which HTML file to open?
+
+| File | Renderer | KaTeX | Best for |
+|------|----------|-------|----------|
+| `*.plain.html` | **Pandoc** | CDN (needs internet) | General reading, sharing |
+| `*.styled.html` | Node | Embedded (offline) | Dark mode, offline viewing |
+
+If you have internet, open `*.plain.html`. It's smaller and cleaner.
+If offline or you want dark mode, open `*.styled.html`.
 
 ### One-shot translation (profile)
 
@@ -125,10 +144,21 @@ Copy `.env.example` to `.env` and edit:
 | Layer | Contents |
 |-------|----------|
 | `builder-cpu` / `builder-cuda` | llama.cpp compilation → `llama-server` binary |
-| `final` | Ubuntu 22.04, Python 3 + Node.js, pip/npm deps, lipi scripts |
+| `final` | Ubuntu 26.04, Python 3.14 + Node 22, pip/npm deps, lipi scripts |
 | Volume `./models` | GGUF model files (~3 GB each) |
 | Volume `./output` | Generated HTML, markdown, page images, assets |
 | Volume `./input` | Source PDFs (read-only)
+
+### Troubleshooting
+
+| Symptom | Likely cause | Fix |
+|---------|-------------|-----|
+| `docker compose build` fails on `git clone` | Network or wrong revision | Check `LLAMA_CPP_REV` matches a valid [llama.cpp tag](https://github.com/ggml-org/llama.cpp/tags) |
+| `Permission denied` on `/app/output` | Volume owned by host user, container runs as `lipi` | Run with `--user root` or `chmod 777 output/` |
+| `Model not found` / `File not found` | Models not downloaded | Run `docker compose run --rm lipi python3 scripts/setup.py` |
+| Server starts but OCR returns gibberish | Model not fully loaded yet | Wait 10–30s and check `docker compose logs lipi` |
+| GPU not used | NVIDIA Container Toolkit not installed | See [nvidia docs](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/) |
+| `HF_TOKEN` errors on model download | Token not set in `.env` | Copy `.env.example` to `.env` and add your HF token
 
 ## Bundled Scripts
 
