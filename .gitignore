@@ -1,25 +1,70 @@
-# Downloaded GGUF models
-models/*.gguf
-
-# Python
-__pycache__/
-*.pyc
-.venv/
-.egg-info/
-
-# Node
-node_modules/
-
-# OS
-.DS_Store
-
-# Secrets
+# ──────────────────────────────────────────────
+# Secrets & environment
+# ──────────────────────────────────────────────
 .env
+*.pem
+*.key
+*.crt
+*.p12
+id_*sa*
+*.secret
+credentials
 
-# Output directories
-*.assets/
-*.pages/
+# ──────────────────────────────────────────────
+# Model files (GGUF, multimodal projections)
+# Download from HuggingFace — see lighton-router.ini
+# ──────────────────────────────────────────────
+models/*.gguf
+models/mmproj-*
+models/*.safetensors
+models/*.bin
+models/*.pt
+models/manifest.json
+models/llama-server.log
+models/llama-server.pid
+models/llama-server.err
+models/.cache/
 
-# IDE
+# ──────────────────────────────────────────────
+# Generated pipeline output
+# ──────────────────────────────────────────────
+output/
+tmp/
+
+# ──────────────────────────────────────────────
+# Python
+# ──────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+*.egg
+dist/
+build/
+*.so
+
+# ──────────────────────────────────────────────
+# Node / npm
+# ──────────────────────────────────────────────
+node_modules/
+.pnpm-store/
+npm-debug.log*
+
+# ──────────────────────────────────────────────
+# IDE / Editor
+# ──────────────────────────────────────────────
 .vscode/
 .idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# ──────────────────────────────────────────────
+# OS / misc
+# ──────────────────────────────────────────────
+*.assets/
+*.pages/

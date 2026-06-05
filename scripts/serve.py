@@ -170,6 +170,7 @@ def start_server(
     cmd = [
         binary,
         "--models-preset", str(INI_FILE),
+        "--models-max", "1",
         "--host", host,
         "--port", str(port),
         "--parallel", str(parallel),
